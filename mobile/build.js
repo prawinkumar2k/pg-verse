@@ -16,10 +16,14 @@ console.log('Building PGVERSE for Android, pointing at ' + url);
 const run = (cmd, cwd = __dirname) => execSync(cmd, { cwd, stdio: 'inherit' });
 run('npx cap sync android');
 const android = path.join(__dirname, 'android');
-run(process.platform === 'win32' ? 'gradlew.bat assembleDebug' : './gradlew assembleDebug', android);
+// Signed release build when the signing key exists (see make-key.js), otherwise a debug build for testing.
+const signed = fs.existsSync(path.join(require('os').homedir(), '.pgverse-signing', 'signing.properties'));
+const kind = signed ? 'release' : 'debug';
+const task = signed ? 'assembleRelease' : 'assembleDebug';
+run('"' + path.join(android, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew') + '" ' + task, android);
 
 const out = path.resolve(__dirname, '../downloads');
 fs.mkdirSync(out, { recursive: true });
-fs.copyFileSync(path.join(android, 'app/build/outputs/apk/debug/app-debug.apk'), path.join(out, 'PGVERSE.apk'));
-console.log('\nAPK ready: ' + path.join(out, 'PGVERSE.apk'));
+fs.copyFileSync(path.join(android, `app/build/outputs/apk/${kind}/app-${kind}.apk`), path.join(out, 'PGVERSE.apk'));
+console.log('\n' + (signed ? 'Signed release' : 'Debug') + ' APK ready: ' + path.join(out, 'PGVERSE.apk'));
 if (new URL(url).hostname === 'localhost') console.log('NOTE: this build talks to localhost. To try it on a phone over USB: adb reverse tcp:5173 tcp:5173');

@@ -7,6 +7,7 @@ const { db } = require('../db');
 const { startSession, hashToken, signedIn, publicUser } = require('../auth');
 const totp = require('../totp');
 const push = require('../push');
+const fcm = require('../fcm');
 const { queueEmail, notifyUsers } = require('../notify');
 const { ApiError } = require('../util');
 
@@ -158,7 +159,12 @@ router.post('/notifications/read', signedIn, async (req, res) => {
 });
 
 const endpoint = z.string().max(2000).refine(push.allowed, 'This browser\'s push service is not supported');
-router.get('/push/key', signedIn, async (req, res) => res.json({ key: (await push.vapid()).publicKey }));
+router.get('/push/key', signedIn, async (req, res) => res.json({ key: (await push.vapid()).publicKey, fcm: fcm.enabled() }));
+router.post('/push/device', signedIn, async (req, res) => {
+  const { token } = z.object({ token: z.string().regex(/^[\w:-]{20,1500}$/, 'That is not a device token') }).parse(req.body);
+  await push.save(req.user.id, { endpoint: `fcm:${token}`, keys: { p256dh: 'fcm', auth: 'fcm' } });
+  res.json({ ok: true });
+});
 router.post('/push/subscribe', signedIn, async (req, res) => {
   const b = z.object({ endpoint, keys: z.object({ p256dh: z.string().min(10).max(190), auth: z.string().min(10).max(190) }) }).parse(req.body);
   await push.save(req.user.id, b);

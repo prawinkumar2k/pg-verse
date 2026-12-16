@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import './index.css';
+import './i18n';
+import { forgetAndroidDevice } from './native';
 import { logout, refresh } from './api';
 import { Loading, Toasts } from './ui';
 import Landing from './pages/Landing';
@@ -28,7 +30,7 @@ function App() {
   const nav = useNavigate();
   useEffect(() => { refresh().then(setUser, () => setUser(null)); }, []);
   if (user === undefined) return <Loading />;
-  const out = async () => { await disablePush().catch(() => {}); await logout(); setUser(null); nav('/login'); };
+  const out = async () => { await disablePush().catch(() => {}); await forgetAndroidDevice().catch(() => {}); await logout(); setUser(null); nav('/login'); };
   let app = <Navigate to="/login" replace />;
   if (user) {
     const Portal = portals[user.role];

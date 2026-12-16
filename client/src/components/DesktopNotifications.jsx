@@ -1,23 +1,22 @@
-// The Windows and Android apps have no web push, so they check for new notifications themselves
-// and hand them to the system. On Windows this keeps going from the system tray; on Android, while the app is running.
+// The Windows app has no web push, and neither does the Android app until Firebase is set up,
+// so they check for new notifications themselves and hand them to the system.
 import { useEffect } from 'react';
 import { api } from '../api';
-import { isAndroidApp } from '../push';
-
-const local = (method, options = {}) => window.Capacitor.nativePromise('LocalNotifications', method, options);
+import { isAndroidApp, setupAndroidNotifications, showLocal } from '../native';
+import { openFor } from '../open';
 
 function show(n) {
-  if (isAndroidApp) return local('schedule', { notifications: [{ id: n.id, title: n.title, body: n.body }] }).catch(() => {});
+  if (isAndroidApp) return showLocal(n);
   const toast = new Notification(n.title, { body: n.body, icon: '/icon-192.png' });
-  toast.onclick = () => window.pgverseDesktop.show();
+  toast.onclick = () => { window.pgverseDesktop.show(); openFor(n.title); };
 }
 
 export function DesktopNotifications() {
   useEffect(() => {
     if (!window.pgverseDesktop && !isAndroidApp) return;
-    if (isAndroidApp) local('requestPermissions').catch(() => {});
     let seen = null;
     let stopped = false;
+    let timer = null;
     const check = async () => {
       const list = await api('/auth/notifications').catch(() => null);
       if (!list || stopped) return;
@@ -27,8 +26,11 @@ export function DesktopNotifications() {
       seen = Math.max(seen ?? 0, newest);
       fresh.forEach(show);
     };
-    check();
-    const timer = setInterval(check, 15000);
+    (isAndroidApp ? setupAndroidNotifications() : Promise.resolve(false)).then((pushed) => {
+      if (pushed || stopped) return;
+      check();
+      timer = setInterval(check, 15000);
+    });
     return () => { stopped = true; clearInterval(timer); };
   }, []);
   return null;

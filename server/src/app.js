@@ -12,7 +12,7 @@ const { ApiError } = require('./util');
 const app = express();
 if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 // blob: is needed for previewing payment screenshots, which are fetched with the access token.
-app.use(helmet({ contentSecurityPolicy: { directives: { imgSrc: ["'self'", 'data:', 'blob:'] } } }));
+app.use(helmet({ contentSecurityPolicy: { directives: { imgSrc: ["'self'", 'data:', 'blob:'], connectSrc: ["'self'", 'blob:'] } } }));
 app.use(express.json());
 app.use(cookieParser());
 app.get('/api/health', async (req, res) => { await db.$queryRaw`SELECT 1`; res.json({ ok: true }); });

@@ -624,3 +624,47 @@ describe('two-step reset and error alerts', () => {
     expect(rows[0].body).toBe('GET /api/v1/thing · TypeError. Check the server log.');
   });
 });
+
+describe('Android push through Firebase', () => {
+  const fs2 = require('fs');
+  const fcm = require('../src/fcm');
+  const push = require('../src/push');
+  const file = require('path').join(require('os').tmpdir(), 'pgverse-test-fcm.json');
+  const device = 'd'.repeat(40);
+  let user, token, calls, status;
+  beforeAll(async () => {
+    const { privateKey } = require('crypto').generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+    fs2.writeFileSync(file, JSON.stringify({ project_id: 'test-project', client_email: 'x@test.invalid', private_key: privateKey }));
+    process.env.FCM_SERVICE_ACCOUNT = file;
+    fcm.reset();
+    const { hash } = require('@node-rs/argon2');
+    user = await db.user.create({ data: { email: 'fcm@t.co', name: 'Phone', role: 'super_admin', passwordHash: await hash('password123') } });
+    token = (await api().post('/api/v1/auth/login').send({ email: 'fcm@t.co', password: 'password123' })).body.accessToken;
+  });
+  afterAll(() => { delete process.env.FCM_SERVICE_ACCOUNT; fcm.reset(); fs2.rmSync(file, { force: true }); });
+  beforeEach(() => {
+    calls = []; status = 200;
+    jest.spyOn(global, 'fetch').mockImplementation(async (url, opts) => {
+      calls.push({ url: String(url), opts });
+      return String(url).includes('oauth2')
+        ? new Response(JSON.stringify({ access_token: 'test-token', expires_in: 3600 }))
+        : new Response('{}', { status });
+    });
+  });
+  afterEach(() => global.fetch.mockRestore());
+  test('a phone registers its token, which needs a login', async () => {
+    expect((await api().post('/api/v1/auth/push/device').send({ token: device })).status).toBe(401);
+    expect((await api().post('/api/v1/auth/push/device').set('Authorization', 'Bearer ' + token).send({ token: device })).status).toBe(200);
+    expect(await db.pushSubscription.count({ where: { userId: user.id } })).toBe(1);
+  });
+  test('a notification is sent to that phone', async () => {
+    await push.send([user.id], 'Rent due', 'Pay by the 5th');
+    const sent = calls.find((c) => c.url === 'https://fcm.googleapis.com/v1/projects/test-project/messages:send');
+    expect(JSON.parse(sent.opts.body).message).toMatchObject({ token: device, notification: { title: 'Rent due', body: 'Pay by the 5th' }, data: { title: 'Rent due' } });
+  });
+  test('a phone that uninstalled the app is forgotten', async () => {
+    status = 404;
+    await push.send([user.id], 'x', 'y');
+    expect(await db.pushSubscription.count({ where: { userId: user.id } })).toBe(0);
+  });
+});

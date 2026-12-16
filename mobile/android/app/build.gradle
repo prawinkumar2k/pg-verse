@@ -1,5 +1,9 @@
 apply plugin: 'com.android.application'
 
+def signing = new Properties()
+def signingFile = new File(System.getProperty('user.home'), '.pgverse-signing/signing.properties')
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
 android {
     namespace "com.dealpost.pgverse"
     compileSdk rootProject.ext.compileSdkVersion
@@ -16,8 +20,19 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (signingFile.exists()) {
+            release {
+                storeFile new File(signingFile.parentFile, signing.storeFile)
+                storePassword signing.password
+                keyAlias signing.keyAlias
+                keyPassword signing.password
+            }
+        }
+    }
     buildTypes {
         release {
+            if (signingFile.exists()) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

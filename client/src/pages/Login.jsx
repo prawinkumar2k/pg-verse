@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { login } from '../api';
 import { Button, Field, Logo } from '../ui';
+import { otherLang, toggleLang } from '../i18n';
 
 const demos = [
   ['PG Owner', 'owner@pgverse.test'], ['Tenant', 'tenant@pgverse.test'], ['Warden', 'warden@pgverse.test'], ['Manager', 'manager@pgverse.test'], ['Accountant', 'accountant@pgverse.test'],
@@ -32,7 +33,7 @@ export default function Login({ onLogin }) {
       <div className="aurora pointer-events-none absolute left-1/4 top-0 h-[30rem] w-[30rem] rounded-full bg-lime-400/15 blur-3xl" />
       <motion.div initial={{ opacity: 0, y: 30, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 220, damping: 24 }}
         className="relative w-full max-w-sm rounded-3xl border border-slate-200 bg-white/90 shadow-xl p-7 backdrop-blur">
-        <Logo />
+        <div className="flex items-center justify-between"><Logo /><button type="button" onClick={toggleLang} data-no-i18n className="rounded-lg px-2 py-1 text-xs text-slate-600 hover:bg-slate-900/[0.06]">{otherLang}</button></div>
         <h1 className="mt-6 text-2xl font-semibold">Welcome back</h1>
         <form onSubmit={go} className="mt-5 space-y-3">
           <Field label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />

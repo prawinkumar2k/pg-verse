@@ -7,3 +7,5 @@ server/uploads-test
 backups
 desktop/release
 downloads
+secrets
+mobile/android/app/google-services.json

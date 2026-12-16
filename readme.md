@@ -103,7 +103,21 @@ cd mobile  && npm install && npm run build -- https://pg.yourdomain.com   # down
 
 - Without an address they point at http://localhost:5173, for trying on this computer (for the phone over USB: `adb reverse tcp:5173 tcp:5173`)
 - Windows (Electron): stays in the system tray and shows notifications from there. The installer is not code-signed, so Windows shows a SmartScreen warning
-- Android (Capacitor): shows notifications while the app is running. Notifications with the app fully closed need Firebase Cloud Messaging. The APK is a debug build; make a signed release build before giving it to customers
+- Android (Capacitor): files and receipts open in the Android share sheet
+- The APK is signed with the key in `~/.pgverse-signing/` (created once by `node mobile/make-key.js`). **Keep a copy of that folder somewhere safe**: an update signed with a different key will not install over the app. Without the folder, the build is a debug APK
+
+### Android notifications with the app closed
+
+Until this is set up, the Android app shows notifications only while it is running.
+
+1. Create a free project at https://console.firebase.google.com and add an Android app with package name `com.dealpost.pgverse`
+2. Download `google-services.json` into `mobile/android/app/` and build the APK again
+3. In Project settings > Service accounts, generate a private key, save it as `secrets/fcm.json` (never commit it), and set `FCM_SERVICE_ACCOUNT` to its path (`server/.env`), or to `/app/secrets/fcm.json` for Docker
+4. Restart the server
+
+## Language
+
+The language button (top of the app, and on the login page) switches between English and Tamil. Translations are in `client/src/i18n.js`. The login page, all menus and the whole tenant app are translated; the inside of staff screens is in English.
 
 ## Backups
 

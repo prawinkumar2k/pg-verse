@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, animate, motion, useReducedMotion } from 'motion/react';
-import { Bell, Building2, CheckCircle2, LogOut, Settings, X, XCircle } from 'lucide-react';
+import { Bell, Building2, CheckCircle2, Languages, LogOut, Settings, X, XCircle } from 'lucide-react';
 import { api } from './api';
+import { onOpen, tabFor } from './open';
+import { otherLang, toggleLang } from './i18n';
 import { AccountSettings } from './pages/Account';
 import { NotificationPrompt } from './components/AppNotifications';
 import { DesktopNotifications } from './components/DesktopNotifications';
@@ -111,7 +113,7 @@ export function Badge({ status }) {
   return <span className={`rounded-full px-2.5 py-1 text-[11px] font-medium capitalize ${tones[status] || 'bg-slate-900/[0.06]'}`}>{String(status).replace(/_/g, ' ')}</span>;
 }
 
-function Notifications() {
+function Notifications({ onPick }) {
   const { data, reload } = useData('/auth/notifications');
   const [open, setOpen] = useState(false);
   useEffect(() => { const t = setInterval(reload, 20000); return () => clearInterval(t); }, [reload]);
@@ -130,7 +132,8 @@ function Notifications() {
         {!data?.length && <p className="text-sm text-slate-500">Nothing new.</p>}
         <ul className="space-y-2">
           {data?.map((n) => (
-            <li key={n.id} className={`rounded-xl border p-3 ${n.readAt ? 'border-slate-100' : 'border-lime-500/40 bg-lime-300/5'}`}>
+            <li key={n.id} role="button" tabIndex={0} onClick={() => { close(); onPick(n.title); }} onKeyDown={(e) => { if (e.key === 'Enter') { close(); onPick(n.title); } }}
+              className={`cursor-pointer rounded-xl border p-3 transition-colors hover:border-lime-600 ${n.readAt ? 'border-slate-100' : 'border-lime-500/40 bg-lime-300/5'}`}>
               <div className="text-sm font-medium">{n.title}</div>
               <div className="mt-0.5 break-words text-xs text-slate-600">{n.body}</div>
               <div className="mt-1 text-[10px] text-slate-500">{day(n.createdAt)}</div>
@@ -179,10 +182,13 @@ export const Logo = () => (
 
 export function Shell({ user, onLogout, tabs, tab, setTab, children }) {
   const [settings, setSettings] = useState(false);
+  const latest = useRef();
+  latest.current = (title) => { const id = tabFor(title, tabs); if (id) setTab(id); };
+  useEffect(() => onOpen((title) => latest.current(title)), []);
   return (
     <div className="min-h-screen md:flex">
       <aside className="flex flex-col gap-6 border-slate-200 p-4 md:w-60 md:border-r">
-        <div className="flex items-center justify-between"><Logo /><Notifications /></div>
+        <div className="flex items-center justify-between"><Logo /><div className="flex items-center"><button onClick={toggleLang} data-no-i18n className="flex items-center gap-1 rounded-lg p-2 text-[11px] text-slate-600 hover:bg-slate-900/[0.06]"><Languages size={16} />{otherLang}</button><Notifications onPick={(t) => latest.current(t)} /></div></div>
         <nav className="fixed inset-x-0 bottom-0 z-30 flex gap-1 overflow-x-auto border-t border-slate-200 bg-white px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] [scrollbar-width:none] md:static md:flex-col md:border-0 md:bg-transparent md:p-0">
           {tabs.map(({ id, label, icon: Icon }) => (
             <button key={id} onClick={() => setTab(id)} className={`relative flex min-w-[4.75rem] shrink-0 flex-col items-center gap-1 whitespace-nowrap rounded-xl px-2 py-1.5 text-[10px] transition-colors md:min-w-0 md:flex-row md:gap-3 md:px-3 md:py-2.5 md:text-sm ${tab === id ? 'text-slate-950' : 'text-slate-600 hover:text-slate-900'}`}>

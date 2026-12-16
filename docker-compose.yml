@@ -32,12 +32,14 @@ services:
       S3_ENDPOINT: ${S3_ENDPOINT:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      FCM_SERVICE_ACCOUNT: ${FCM_SERVICE_ACCOUNT:-}
       PORT: 4000
     ports:
       - "127.0.0.1:4000:4000"
     volumes:
       - uploads:/app/server/uploads
       - ./downloads:/app/downloads:ro
+      - ./secrets:/app/secrets:ro
   backup:
     image: mysql:8.4
     restart: unless-stopped
