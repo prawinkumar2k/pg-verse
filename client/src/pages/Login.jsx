@@ -37,7 +37,7 @@ export default function Login({ onLogin }) {
         <form onSubmit={go} className="mt-5 space-y-3">
           <Field label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           <Field label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-          {needCode && <Field label="6-digit code" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} autoFocus required />}
+          {needCode && <Field label="6-digit code, or a recovery code" maxLength={11} autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value)} autoFocus required />}
           {error && (
             <motion.p key={error} initial={{ x: 0 }} animate={{ x: [0, -8, 8, -5, 5, 0] }} className="text-sm text-rose-700">{error}</motion.p>
           )}

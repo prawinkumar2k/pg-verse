@@ -13,6 +13,7 @@ import Guardian from './pages/Guardian';
 import Admin from './pages/Admin';
 import DealPost from './pages/DealPost';
 import { PgPage, PgSearch } from './pages/Public';
+import { Privacy, Terms } from './pages/Legal';
 import { ForcePassword, ForceTwoStep, Forgot, Reset, Signup } from './pages/Account';
 
 const portals = {
@@ -38,6 +39,8 @@ function App() {
       <Route path="/" element={<Landing user={user} />} />
       <Route path="/pgs" element={<PgSearch />} />
       <Route path="/pgs/:id" element={<PgPage />} />
+      <Route path="/privacy" element={<Privacy />} />
+      <Route path="/terms" element={<Terms />} />
       <Route path="/signup" element={<Signup />} />
       <Route path="/forgot" element={<Forgot />} />
       <Route path="/reset" element={<Reset />} />

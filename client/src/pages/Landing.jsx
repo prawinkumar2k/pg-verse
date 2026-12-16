@@ -77,6 +77,13 @@ export default function Landing({ user }) {
           </motion.div>
         ))}
       </section>
+      <footer className="relative mx-auto flex max-w-6xl flex-wrap justify-between gap-3 border-t border-slate-200 px-6 py-6 text-xs text-slate-500">
+        <span>PGVERSE · A Deal Post product</span>
+        <span className="flex gap-4">
+          <Link to="/privacy" className="hover:text-lime-700">Privacy policy</Link>
+          <Link to="/terms" className="hover:text-lime-700">Terms of use</Link>
+        </span>
+      </footer>
     </div>
   );
 }

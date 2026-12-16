@@ -67,14 +67,25 @@ export function Complaints({ user }) {
   );
 }
 
-export function Requests() {
+export function Requests({ role }) {
   const { data, error, reload } = useData('/ops/requests');
+  const { data: properties, reload: reloadBeds } = useData('/owner/properties');
   const toast = useToast();
+  const [moving, setMoving] = useState(null);
+  const [bedId, setBedId] = useState('');
   if (!data) return <Loading error={error} />;
-  async function answer(r, status) {
-    try { await api(`/ops/requests/${r.id}`, { method: 'PATCH', body: { status } }); toast(`Request ${status}`); } catch (err) { toast(err.message, false); }
-    reload();
+  async function answer(r, status, extra = {}) {
+    try {
+      await api(`/ops/requests/${r.id}`, { method: 'PATCH', body: { status, ...extra } });
+      toast(extra.bedId ? `${r.tenant} moved to the new bed` : `Request ${status}`);
+      setMoving(null); setBedId('');
+    } catch (err) { toast(err.message, false); }
+    reload(); reloadBeds();
   }
+  const freeBeds = moving ? (properties || []).filter((p) => p.id === moving.propertyId).flatMap((p) => p.rooms.flatMap((room) => room.beds
+    .filter((b) => !b.allocations.length && !b.bookings.length)
+    .map((b) => [b.id, `Room ${room.number}, Bed ${b.label}`]))) : [];
+  const canApprove = (r) => r.kind !== 'Room change' || ['owner', 'manager'].includes(role);
   return (
     <div className="max-w-4xl space-y-4">
       <h1 className="text-2xl font-semibold">Tenant requests</h1>
@@ -89,12 +100,23 @@ export function Requests() {
             {r.status === 'pending' ? (
               <>
                 <Button variant="danger" onClick={() => answer(r, 'rejected')}><X size={16} />Reject</Button>
-                <Button onClick={() => answer(r, 'approved')}><Check size={16} />Approve</Button>
+                {canApprove(r)
+                  ? <Button onClick={() => (r.kind === 'Room change' ? setMoving(r) : answer(r, 'approved'))}><Check size={16} />{r.kind === 'Room change' ? 'Approve & move' : 'Approve'}</Button>
+                  : <span className="text-xs text-slate-500">Owner or manager approves this</span>}
               </>
             ) : <Badge status={r.status} />}
           </motion.div>
         ))}
       </AnimatePresence>
+      <Modal open={!!moving} onClose={() => setMoving(null)} title={`Move ${moving?.tenant}`}>
+        {moving && (freeBeds.length ? (
+          <form onSubmit={(e) => { e.preventDefault(); answer(moving, 'approved', { bedId: Number(bedId || freeBeds[0][0]) }); }} className="space-y-3">
+            <p className="text-xs text-slate-600">They asked: {moving.detail}</p>
+            <Select label="Move to" value={bedId} onChange={(e) => setBedId(e.target.value)} options={freeBeds} />
+            <Button className="w-full">Approve and move</Button>
+          </form>
+        ) : <p className="text-sm text-slate-600">There is no free bed in this PG right now.</p>)}
+      </Modal>
     </div>
   );
 }

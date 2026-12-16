@@ -40,8 +40,33 @@ function PasswordForm({ onDone }) {
   );
 }
 
+function RecoveryCodes({ codes, onSaved }) {
+  const toast = useToast();
+  const copy = () => navigator.clipboard.writeText(codes.join('\n')).then(() => toast('Codes copied'), () => toast('Could not copy', false));
+  return (
+    <div className="space-y-3">
+      <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">Save these now. They are shown only once. If you lose your phone, each code logs you in one time.</p>
+      <div className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 p-3 text-center font-mono text-xs">
+        {codes.map((c) => <span key={c}>{c}</span>)}
+      </div>
+      <div className="flex gap-2">
+        <Button type="button" variant="ghost" className="flex-1" onClick={copy}>Copy</Button>
+        <Button type="button" className="flex-1" onClick={onSaved}>I have saved them</Button>
+      </div>
+    </div>
+  );
+}
+
 function TwoStep({ user, onDone }) {
   const toast = useToast();
+  const [codes, setCodes] = useState(null);
+  const [enabled, setEnabled] = useState(null);
+  const [fresh, setFresh] = useState('');
+  async function regenerate(e) {
+    e.preventDefault();
+    try { setCodes((await api('/auth/mfa/recovery-codes', { body: { code: fresh } })).recoveryCodes); setFresh(''); }
+    catch (err) { toast(err.message, false); }
+  }
   const [on, setOn] = useState(user.mfaEnabled);
   const [setup, setSetup] = useState(null);
   const [code, setCode] = useState('');
@@ -51,12 +76,14 @@ function TwoStep({ user, onDone }) {
   async function confirm(e) {
     e.preventDefault();
     try {
-      const u = await api(`/auth/mfa/${on ? 'disable' : 'enable'}`, { body: { code } });
+      const { recoveryCodes, ...u } = await api(`/auth/mfa/${on ? 'disable' : 'enable'}`, { body: { code } });
       toast(u.mfaEnabled ? 'Two-step login is on' : 'Two-step login is off');
       setOn(u.mfaEnabled); setSetup(null); setCode('');
-      onDone?.(u);
+      // When it was just turned on, wait until the codes are saved before moving on.
+      if (recoveryCodes) { setCodes(recoveryCodes); setEnabled(u); } else onDone?.(u);
     } catch (err) { toast(err.message, false); }
   }
+  if (codes) return <RecoveryCodes codes={codes} onSaved={() => { setCodes(null); if (enabled) onDone?.(enabled); setEnabled(null); }} />;
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-600">{on ? 'Two-step login is on. Enter a code from your app to turn it off.' : 'Add a 6-digit code from Google Authenticator or any similar app to your login.'}</p>
@@ -69,8 +96,14 @@ function TwoStep({ user, onDone }) {
       )}
       {(on || setup) && (
         <form onSubmit={confirm} className="space-y-3">
-          <Field label="6-digit code" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} required />
+          <Field label={on ? '6-digit code, or a recovery code' : '6-digit code'} maxLength={11} value={code} onChange={(e) => setCode(e.target.value)} required />
           <Button className="w-full" variant={on ? 'danger' : 'primary'}>{on ? 'Turn off' : 'Turn on'}</Button>
+        </form>
+      )}
+      {on && (
+        <form onSubmit={regenerate} className="space-y-3 border-t border-slate-100 pt-4">
+          <Field label="Get new recovery codes (the old ones stop working)" placeholder="6-digit code from your app" inputMode="numeric" maxLength={6} value={fresh} onChange={(e) => setFresh(e.target.value)} required />
+          <Button variant="ghost" className="w-full">Create new recovery codes</Button>
         </form>
       )}
     </div>

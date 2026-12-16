@@ -59,17 +59,22 @@ Migrations `0002_money_guards` and `0004_booking_guard` contain hand-written SQL
 
 ## What is in it
 
-- Properties, floors, rooms, live bed map, check-in, bed transfer, check-out with final settlement
+- Properties, floors, rooms and beds (add, edit, change rent), live bed map, check-in, bed transfer, check-out with final settlement
+- Monthly, weekly and daily stays (daily and weekly are billed in advance, with no late fee)
 - Rent invoices (automatic, first month pro-rated), late fees, electricity split, other charges, credit notes
 - UPI QR + screenshot + UTR, cash and bank payments, approval, receipts, deposits, refunds
-- WiFi password shown to a tenant only after their latest rent bill is paid
+- WiFi password shown to a tenant who has paid rent and has no rent bill past its due date
 - Messages between a tenant and their owner / manager / warden
 - Complaints with photos, tenant requests, notice board, notifications
 - Food menu and meal skips, laundry, inventory, maintenance, utilities, visitors, attendance, payroll, expenses
 - Monthly reports with Excel export
-- Public PG search, enquiries, 24-hour online bed holds
+- Public PG search, enquiries, 24-hour online bed holds verified by SMS OTP (in development the code is shown on screen)
+- Room-change requests: approving one moves the tenant to the chosen bed
+- Rent reminders in the app, by SMS once MSG91 is set up, and a click-to-send WhatsApp link in the dues list
+- Phone layout with a bottom tab bar; can be added to the home screen
+- Draft privacy policy and terms at `/privacy` and `/terms`
 - ID proof upload with consent, agreement PDF, optional guardian access
-- 14 roles, per-property staff access, two-step login, password reset, encrypted uploads, audit log
+- 14 roles, per-property staff access, two-step login with recovery codes, password reset, encrypted uploads, audit log
 - Owner subscriptions (read-only when lapsed), Deal Post billing and monthly statement, support tickets
 
 ## Deploy
@@ -89,14 +94,19 @@ The Docker files have not been run yet; test them on the server before launch.
 
 ## Backups
 
-`npm run backup` saves the database and uploaded files to `backups/<time>/`. Restore with `mysql <database> < database.sql` and copy `uploads` back to `server/uploads`.
+`npm run backup` saves the database and the uploaded files on disk to `backups/<time>/`. Files stored in S3 are not included; use bucket versioning for those. Restore with `mysql <database> < database.sql` and copy `uploads` back to `server/uploads`.
 
 `FILE_KEY` in `server/.env` decrypts uploaded screenshots and ID proofs. It is not in the backup. Keep a copy elsewhere: without it those files cannot be opened.
 
+## Before launch
+
+- Emails are queued and only sent once `SMTP_URL` is set
+- SMS needs a MSG91 account and DLT-approved templates (`MSG91_*` in the env file). It has not been tried against the real service. Without it, online booking is off in production and visitors can still send an enquiry
+- S3 storage (`S3_*` in the env file) has not been tried against a real bucket
+- Fill in the company details in the privacy policy and terms, and have a lawyer read them and the tenant agreement
+
 ## Not included
 
-- SMS / WhatsApp messages (needs a provider such as MSG91)
-- Emails are queued but only sent once `SMTP_URL` is set
-- Uploads are stored on the server disk, not S3
-- Rent cycles are monthly only (no daily or weekly stays)
-- Scheduled jobs run inside the API process; run a single instance, or move them to a queue before scaling out
+- Automatic WhatsApp sending (needs the WhatsApp Business API)
+- Play Store / App Store apps
+- Scheduled jobs run inside the API process, with a lock in the database so two instances do not run the same job; there is no separate queue

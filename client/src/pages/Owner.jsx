@@ -1,7 +1,7 @@
 // Staff portal. The tabs depend on the role; the server enforces the same rules.
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { BarChart3, BedDouble, Building2, Clock, FileCheck2, IndianRupee, Inbox, LayoutDashboard, LifeBuoy, MessageCircle, MessageSquareWarning, Plus, ReceiptText, Settings2, ShieldCheck, Users, Wallet, Wrench, ClipboardList } from 'lucide-react';
+import { BarChart3, BedDouble, Building2, Clock, FileCheck2, IndianRupee, Inbox, LayoutDashboard, LifeBuoy, MessageCircle, MessageSquareWarning, Pencil, Plus, ReceiptText, Settings2, ShieldCheck, Users, Wallet, Wrench, ClipboardList } from 'lucide-react';
 import { api, apiBlob } from '../api';
 import { StaffChat } from '../components/Chat';
 import { Badge, Button, Card, Field, Loading, Modal, Select, Shell, Stat, day, inr, useData, useToast } from '../ui';
@@ -60,6 +60,64 @@ function Overview() {
 
 const can = (role, ...roles) => roles.includes(role);
 
+function RoomForm({ property, room, onDone }) {
+  const toast = useToast();
+  const [form, setForm] = useState(room
+    ? { rent: Number(room.rent), deposit: Number(room.deposit), applyToTenants: false }
+    : { number: '', floor: 1, beds: 3, rent: '', deposit: '' });
+  const bind = (k) => ({ value: form[k], onChange: (e) => setForm({ ...form, [k]: e.target.value }), required: true });
+  const run = async (fn, message, close) => {
+    try { await fn(); toast(message); onDone(close); } catch (err) { toast(err.message, false); }
+  };
+  function save(e) {
+    e.preventDefault();
+    run(() => (room
+      ? api(`/owner/rooms/${room.id}`, { method: 'PATCH', body: form })
+      : api(`/owner/properties/${property.id}/rooms`, { body: form })), room ? 'Room updated' : 'Room added', true);
+  }
+  return (
+    <form onSubmit={save} className="space-y-3">
+      {!room && (
+        <div className="grid grid-cols-3 gap-2">
+          <Field label="Room number" placeholder="401" {...bind('number')} />
+          <Field label="Floor" type="number" min="0" {...bind('floor')} />
+          <Field label="Beds" type="number" min="1" max="26" {...bind('beds')} />
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Rent per bed / month (₹)" type="number" min="1" {...bind('rent')} />
+        <Field label="Deposit (₹)" type="number" min="0" {...bind('deposit')} />
+      </div>
+      {room && (
+        <label className="flex items-start gap-2 text-xs text-slate-600">
+          <input type="checkbox" className="mt-0.5 accent-lime-600" checked={form.applyToTenants} onChange={(e) => setForm({ ...form, applyToTenants: e.target.checked })} />
+          Also change the rent for the people already staying in this room, from their next bill. Leave this off to apply the new rent to new tenants only.
+        </label>
+      )}
+      <Button className="w-full">{room ? 'Save' : 'Add room'}</Button>
+      {room && (
+        <div className="border-t border-slate-100 pt-4">
+          <div className="mb-2 text-xs text-slate-600">Beds in this room</div>
+          <div className="flex flex-wrap gap-2">
+            {room.beds.map((b) => {
+              const busy = b.allocations.length || b.bookings.length;
+              return (
+                <span key={b.id} className="flex items-center gap-1 rounded-lg border border-slate-200 py-1 pl-3 pr-1 text-xs">
+                  Bed {b.label}
+                  <button type="button" disabled={!!busy} aria-label={`Remove bed ${b.label}`} title={busy ? 'This bed is in use' : 'Remove bed'}
+                    onClick={() => run(() => api(`/owner/beds/${b.id}`, { method: 'DELETE' }), `Bed ${b.label} removed`)}
+                    className="rounded-md px-2 py-1 text-slate-500 enabled:hover:bg-rose-500/15 enabled:hover:text-rose-700 disabled:opacity-30">✕</button>
+                </span>
+              );
+            })}
+            <Button type="button" variant="ghost" className="!px-3 !py-1.5 !text-xs" onClick={() => run(() => api(`/owner/rooms/${room.id}/beds`, { method: 'POST' }), 'Bed added')}><Plus size={14} />Add bed</Button>
+          </div>
+        </div>
+      )}
+    </form>
+  );
+}
+
 function Properties({ role }) {
   const { data, error, reload } = useData('/owner/properties');
   const toast = useToast();
@@ -67,6 +125,7 @@ function Properties({ role }) {
   const [bed, setBed] = useState(null);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({});
+  const [roomModal, setRoomModal] = useState(null);
   if (!data) return <Loading error={error} />;
   const property = data.find((p) => p.id === pid) || data[0];
   const bind = (k) => ({ value: form[k] ?? '', onChange: (e) => setForm({ ...form, [k]: e.target.value }) });
@@ -81,7 +140,8 @@ function Properties({ role }) {
   async function checkin(e) {
     e.preventDefault();
     try {
-      await api('/owner/checkins', { body: { ...form, startsOn: form.startsOn || today(), bedId: bed.id, bookingId: bed.bookingId } });
+      const { rent, cycle = 'monthly', ...rest } = form;
+      await api('/owner/checkins', { body: { ...rest, cycle, ...(cycle !== 'monthly' && { rent }), startsOn: form.startsOn || today(), bedId: bed.id, bookingId: bed.bookingId } });
       toast(`${form.name} checked in. Share the email and temporary password with them`); close(); reload();
     } catch (err) { toast(err.message, false); reload(); }
   }
@@ -99,7 +159,10 @@ function Properties({ role }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Rooms & beds</h1>
-        {role === 'owner' && <Button onClick={() => setAdding(true)}><Plus size={16} />Add property</Button>}
+        <div className="flex flex-wrap gap-2">
+          {property && can(role, 'owner', 'manager') && <Button variant="ghost" onClick={() => setRoomModal({})}><Plus size={16} />Add room</Button>}
+          {role === 'owner' && <Button onClick={() => setAdding(true)}><Plus size={16} />Add property</Button>}
+        </div>
       </div>
       <div className="flex flex-wrap gap-2">
         {data.map((p) => (
@@ -120,7 +183,12 @@ function Properties({ role }) {
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {property.rooms.filter((r) => r.floor === f).map((room) => (
                   <div key={room.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                    <div className="mb-3 flex justify-between text-xs"><span className="font-medium">Room {room.number}</span><span className="text-slate-600">{inr(room.rent)} / bed</span></div>
+                    <div className="mb-3 flex items-center justify-between text-xs">
+                      <span className="font-medium">Room {room.number}</span>
+                      <span className="flex items-center gap-1 text-slate-600">{inr(room.rent)} / bed
+                        {can(role, 'owner', 'manager') && <button onClick={() => setRoomModal({ id: room.id })} aria-label={`Edit room ${room.number}`} className="rounded-lg p-1.5 hover:bg-slate-900/[0.06] hover:text-lime-700"><Pencil size={14} /></button>}
+                      </span>
+                    </div>
                     <div className="grid grid-cols-3 gap-2">
                       {room.beds.map((b, i) => {
                         const t = b.allocations[0]?.tenant;
@@ -151,8 +219,14 @@ function Properties({ role }) {
           <Field label="Email (their login)" type="email" {...bind('email')} required />
           <Field label="Temporary password (8+ characters)" minLength={8} {...bind('password')} required />
           <Field label="Check-in date" type="date" {...bind('startsOn')} value={form.startsOn ?? today()} required />
+          <Select label="Rent is charged" {...bind('cycle')} options={[['monthly', 'Every month, at the room rent'], ['weekly', 'Every week'], ['daily', 'Every day']]} />
+          {['weekly', 'daily'].includes(form.cycle) && <Field label={`Rent per ${form.cycle === 'daily' ? 'day' : 'week'} (₹)`} type="number" min="1" {...bind('rent')} required />}
           <Button className="w-full">Check in & create login</Button>
         </form>
+      </Modal>
+      <Modal open={!!roomModal} onClose={() => setRoomModal(null)} title={roomModal?.id ? 'Edit room' : 'Add room'}>
+        {roomModal && property && <RoomForm key={roomModal.id || 'new'} property={property} room={property.rooms.find((r) => r.id === roomModal.id)}
+          onDone={(shut) => { if (shut) setRoomModal(null); reload(); }} />}
       </Modal>
       <Modal open={adding} onClose={close} title="Add property">
         <form onSubmit={create} className="space-y-3">
@@ -245,7 +319,7 @@ function Tenants({ role }) {
               <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-lime-300 to-emerald-500 font-semibold text-slate-950">{x.name[0]}</div>
               <div className="min-w-0 flex-1">
                 <div className="font-medium">{x.name}</div>
-                <div className="text-xs text-slate-600">{x.property} · {x.room}{x.bed} · {x.phone} · since {day(x.since)}</div>
+                <div className="text-xs text-slate-600">{x.property} · {x.room}{x.bed} · {x.phone} · since {day(x.since)}{x.cycle !== 'monthly' && ` · ${x.cycle} stay`}</div>
                 <div className="truncate text-xs text-slate-500">{x.email}</div>
               </div>
               {x.due !== undefined && (
@@ -506,7 +580,7 @@ export default function Owner({ user, onLogout }) {
     { id: 'invoices', label: 'Rent', icon: ReceiptText, roles: ['owner', 'accountant'], page: <Invoices /> },
     { id: 'proofs', label: 'Payment approvals', icon: FileCheck2, roles: ['owner', 'accountant'], page: <Proofs /> },
     { id: 'complaints', label: 'Complaints', icon: MessageSquareWarning, roles: ['owner', 'manager', 'warden', 'housekeeping', 'maintenance'], page: <Complaints user={user} /> },
-    { id: 'requests', label: 'Requests', icon: ClipboardList, roles: ['owner', 'manager', 'warden'], page: <Requests /> },
+    { id: 'requests', label: 'Requests', icon: ClipboardList, roles: ['owner', 'manager', 'warden'], page: <Requests role={role} /> },
     { id: 'enquiries', label: 'Enquiries', icon: Inbox, roles: ['owner', 'manager', 'receptionist'], page: <Enquiries /> },
     { id: 'operations', label: 'Operations', icon: Wrench, roles: modulesFor(role).length ? [role] : [], page: <Operations role={role} /> },
     { id: 'reports', label: 'Reports', icon: BarChart3, roles: ['owner', 'accountant'], page: <Reports /> },
