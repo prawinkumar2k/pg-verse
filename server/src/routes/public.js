@@ -50,7 +50,7 @@ router.post('/properties/:id/enquiries', limiter, async (req, res) => {
   const b = z.object({ name: z.string().trim().min(2, 'Enter your name').max(100), phone, message: z.string().trim().min(2, 'Write a short message').max(490) }).parse(req.body);
   const p = await listed(id(req.params.id));
   await db.enquiry.create({ data: { ...b, organizationId: p.organizationId, propertyId: p.id } });
-  await notifyUsers(staffOf(p.organizationId, p.id, ['owner', 'manager', 'receptionist']), 'New enquiry', `${b.name} · ${p.name}`);
+  await notifyUsers(staffOf(p.organizationId, p.id, ['owner', 'manager', 'warden', 'receptionist']), 'New enquiry', `${b.name} · ${p.name}`);
   res.status(201).json({ ok: true });
 });
 
@@ -66,7 +66,7 @@ router.post('/properties/:id/bookings', limiter, async (req, res) => {
   if (await db.booking.count({ where: { ...live, phone: b.phone } })) throw new ApiError(409, 'You already have a request with this PG. They will call you');
   if (await db.booking.count({ where: { ...live, bedId: b.bedId, status: 'requested' } }) >= 5) throw new ApiError(409, 'This bed already has several requests waiting. Pick another one');
   await db.booking.create({ data: { organizationId: p.organizationId, propertyId: p.id, bedId: b.bedId, name: b.name, phone: b.phone, startsOn: new Date(b.startsOn), status: 'requested', expiresAt: new Date(Date.now() + 72 * 3600000) } });
-  await notifyUsers(staffOf(p.organizationId, p.id, ['owner', 'manager', 'receptionist']), 'New booking request', `${b.name} · ${b.phone} · ${p.name}`);
+  await notifyUsers(staffOf(p.organizationId, p.id, ['owner', 'manager', 'warden', 'receptionist']), 'New booking request', `${b.name} · ${b.phone} · ${p.name}`);
   res.status(201).json({ ok: true });
 });
 

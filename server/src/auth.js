@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { db } = require('./db');
 const { ApiError, todayIST } = require('./util');
+const { isEnabled } = require('./roles');
 
 const hashToken = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const DAYS_7 = 7 * 24 * 3600 * 1000;
@@ -34,7 +35,7 @@ async function currentUser(req) {
     payload = jwt.verify((req.headers.authorization || '').replace(/^Bearer /, ''), process.env.JWT_SECRET);
   } catch { throw new ApiError(401, 'Please log in again'); }
   const user = await db.user.findUnique({ where: { id: Number(payload.sub) }, include: { organization: true, properties: true } });
-  if (!user || !user.active || user.tokenVersion !== payload.v) throw new ApiError(401, 'Please log in again');
+  if (!user || !user.active || !isEnabled(user.role) || user.tokenVersion !== payload.v) throw new ApiError(401, 'Please log in again');
   return user;
 }
 

@@ -102,7 +102,7 @@ export function Requests({ role }) {
                 <Button variant="danger" onClick={() => answer(r, 'rejected')}><X size={16} />Reject</Button>
                 {canApprove(r)
                   ? <Button onClick={() => (r.kind === 'Room change' ? setMoving(r) : answer(r, 'approved'))}><Check size={16} />{r.kind === 'Room change' ? 'Approve & move' : 'Approve'}</Button>
-                  : <span className="text-xs text-slate-500">Owner or manager approves this</span>}
+                  : <span className="text-xs text-slate-500">PG owner approves this</span>}
               </>
             ) : <Badge status={r.status} />}
           </motion.div>

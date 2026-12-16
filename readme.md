@@ -29,22 +29,17 @@ Tests (database must be running): `npm test`
 
 Password for all: `demo1234` (development seed only). The login page has one-click buttons for them.
 
-| Role | Email | Sees |
+| Login | Email | Does |
 | --- | --- | --- |
-| PG Owner | owner@pgverse.test | Everything for their PGs, staff logins, plan & support |
-| Manager | manager@pgverse.test | Beds, tenants, messages, complaints, requests, enquiries, operations, WiFi |
-| Warden | warden@pgverse.test | Beds, tenant logins, messages, complaints, requests, notices, WiFi |
-| Accountant | accountant@pgverse.test | Rent, payment approvals, refunds, reports, expenses, payroll |
-| Receptionist | reception@pgverse.test | Check-ins, enquiries, visitors, ID proofs |
-| Guard | guard@pgverse.test | Visitor log |
-| Kitchen | kitchen@pgverse.test | Menu, meal counts, inventory |
-| Housekeeping | housekeeping@pgverse.test | Assigned complaints, laundry, inventory |
-| Maintenance | maintenance@pgverse.test | Assigned complaints, maintenance jobs, utilities |
+| Super Admin | admin@pgverse.test | Approves PG owners, resets owner logins, support tickets, audit log |
+| Admin (Deal Post) | dealpost@pgverse.test | Clients, leads, subscription billing, revenue share |
+| PG Owner | owner@pgverse.test | Everything for their PGs: rent and approvals, reports, rooms, check-out, warden logins |
+| Warden | warden@pgverse.test | Check-ins, ID proofs, messages, complaints, requests, enquiries and bookings, food menu, visitors, laundry, inventory, maintenance, WiFi |
 | Tenant | tenant@pgverse.test | Rent, receipts, WiFi, messages, complaints, food, documents |
-| Deal Post | dealpost@pgverse.test | Clients, leads, subscription billing, revenue share |
-| Super Admin | admin@pgverse.test | Owner approval, support tickets, audit log |
 
-A guardian login is created by a tenant from **My documents**. The public listing is at `/pgs`.
+These five are the only logins. The code also has manager, accountant, receptionist, guard, kitchen, housekeeping, maintenance, guardian and support roles, switched off; `ENABLED_ROLES` in the server environment turns them back on (see `server/src/roles.js`).
+
+The public listing is at `/pgs`.
 
 ## Layout
 
@@ -73,8 +68,8 @@ Migrations `0002_money_guards` and `0004_booking_guard` contain hand-written SQL
 - Push notifications to phones and desktops (rent due, payment approved, messages, complaints, booking requests), plus a Remind button in the dues list
 - Installable from the website at `/download` on Android, iPhone, Windows and Mac; phone layout with a bottom tab bar
 - Draft privacy policy and terms at `/privacy` and `/terms`
-- ID proof upload with consent, agreement PDF, optional guardian access
-- 14 roles, per-property staff access, two-step login with recovery codes, password reset (by email, or by the owner for staff and tenants and by the platform admin for owners), encrypted uploads, audit log
+- ID proof upload with consent, agreement PDF
+- 5 logins, per-property warden access, two-step login with recovery codes, password reset (by email, or by the owner for staff and tenants and by the platform admin for owners), encrypted uploads, audit log
 - Owner subscriptions (read-only when lapsed), Deal Post billing and monthly statement, support tickets
 
 ## Deploy

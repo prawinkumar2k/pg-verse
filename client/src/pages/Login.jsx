@@ -6,9 +6,7 @@ import { Button, Field, Logo } from '../ui';
 import { otherLang, toggleLang } from '../i18n';
 
 const demos = [
-  ['PG Owner', 'owner@pgverse.test'], ['Tenant', 'tenant@pgverse.test'], ['Warden', 'warden@pgverse.test'], ['Manager', 'manager@pgverse.test'], ['Accountant', 'accountant@pgverse.test'],
-  ['Receptionist', 'reception@pgverse.test'], ['Guard', 'guard@pgverse.test'], ['Kitchen', 'kitchen@pgverse.test'], ['Housekeeping', 'housekeeping@pgverse.test'], ['Maintenance', 'maintenance@pgverse.test'],
-  ['Deal Post', 'dealpost@pgverse.test'], ['Super Admin', 'admin@pgverse.test'],
+  ['Super Admin', 'admin@pgverse.test'], ['Admin', 'dealpost@pgverse.test'], ['PG Owner', 'owner@pgverse.test'], ['Warden', 'warden@pgverse.test'], ['Tenant', 'tenant@pgverse.test'],
 ];
 
 export default function Login({ onLogin }) {

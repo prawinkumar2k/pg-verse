@@ -10,6 +10,7 @@ const push = require('../push');
 const fcm = require('../fcm');
 const { queueEmail, notifyUsers } = require('../notify');
 const { ApiError } = require('../util');
+const { isEnabled } = require('../roles');
 
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 50, skip: () => process.env.NODE_ENV === 'test' });
 const newPassword = z.string().min(8, 'Password needs at least 8 characters');
@@ -42,6 +43,7 @@ router.post('/login', limiter, async (req, res) => {
   if (!user || !user.active) throw new ApiError(401, 'Wrong email or password');
   if (user.lockedUntil && user.lockedUntil > new Date()) throw new ApiError(423, 'Too many wrong tries. Try again in 15 minutes');
   if (!(await verify(user.passwordHash, password))) { await failed(user); throw new ApiError(401, 'Wrong email or password'); }
+  if (!isEnabled(user.role)) throw new ApiError(403, 'This type of login is not used any more. Ask your PG owner');
   if (user.mfaEnabled) {
     if (!code) throw new ApiError(401, 'Enter the 6-digit code from your authenticator app', 'mfa');
     if (!(await secondFactor(user, code))) { await failed(user); throw new ApiError(401, 'That code is not right', 'mfa'); }
@@ -54,7 +56,7 @@ router.post('/refresh', async (req, res) => {
   const token = req.cookies.refresh;
   if (!token) throw new ApiError(401, 'Not logged in');
   const session = await db.loginSession.findUnique({ where: { tokenHash: hashToken(token) }, include: { user: true } });
-  if (!session || session.expiresAt < new Date() || !session.user.active) throw new ApiError(401, 'Not logged in');
+  if (!session || session.expiresAt < new Date() || !session.user.active || !isEnabled(session.user.role)) throw new ApiError(401, 'Not logged in');
   const { count } = await db.loginSession.deleteMany({ where: { id: session.id } });
   if (!count) throw new ApiError(401, 'Not logged in');
   res.json(await startSession(res, session.user));

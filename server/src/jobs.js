@@ -98,7 +98,7 @@ async function sendReminders() {
   }
   const soon = await db.maintenance.findMany({ where: { status: 'scheduled', dueOn: new Date(today.getTime() + 5 * 86400000) } });
   for (const t of soon) {
-    await notifyUsers(staffOf(t.organizationId, t.propertyId, ['owner', 'manager', 'maintenance']), 'Maintenance due in 5 days', t.title);
+    await notifyUsers(staffOf(t.organizationId, t.propertyId, ['owner', 'manager', 'warden', 'maintenance']), 'Maintenance due in 5 days', t.title);
   }
   for (const days of [30, 7, 1]) {
     const orgs = await db.organization.findMany({ where: { paidUntil: new Date(today.getTime() + days * 86400000) } });

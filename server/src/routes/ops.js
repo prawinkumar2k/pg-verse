@@ -16,16 +16,17 @@ const one = (...v) => z.enum(v);
 const phone = z.string().regex(/^[6-9]\d{9}$/, 'Enter a 10-digit Indian mobile number');
 
 // Simple property-scoped records. Each entry says who may read, who may write, and which fields exist.
+const { enabledRoles, isEnabled } = require('../roles');
 const M = ['owner', 'manager'];
 const resources = {
   announcements: { model: 'announcement', read: [...M, 'warden', 'receptionist'], write: [...M, 'warden'], fields: { title: text, body: z.string().trim().min(1).max(990) } },
-  maintenance: { model: 'maintenance', read: [...M, 'maintenance', 'accountant'], write: [...M, 'maintenance'], fields: { title: text, category: text, dueOn: date, vendor: note, cost: amount, status: one('scheduled', 'in_progress', 'done') } },
-  utilities: { model: 'utility', read: [...M, 'accountant', 'maintenance'], write: [...M, 'maintenance'], fields: { kind: one('Water', 'Electricity', 'Wi-Fi', 'Generator'), title: text, date, amount, notes: note } },
-  menus: { model: 'menu', read: [...M, 'kitchen'], write: [...M, 'kitchen'], fields: { date, meal: one('Breakfast', 'Lunch', 'Snacks', 'Dinner'), items: text } },
-  laundry: { model: 'laundry', read: [...M, 'housekeeping'], write: [...M, 'housekeeping'], fields: { customer: text, items: z.coerce.number().int().min(1), charge: amount, status: one('received', 'washing', 'ready', 'delivered', 'lost') } },
-  inventory: { model: 'inventory', read: [...M, 'kitchen', 'housekeeping', 'accountant'], write: [...M, 'kitchen', 'housekeeping'], fields: { name: text, unit: text, quantity: amount, minimum: amount, vendor: note } },
+  maintenance: { model: 'maintenance', read: [...M, 'warden', 'maintenance', 'accountant'], write: [...M, 'warden', 'maintenance'], fields: { title: text, category: text, dueOn: date, vendor: note, cost: amount, status: one('scheduled', 'in_progress', 'done') } },
+  utilities: { model: 'utility', read: [...M, 'warden', 'accountant', 'maintenance'], write: [...M, 'warden', 'maintenance'], fields: { kind: one('Water', 'Electricity', 'Wi-Fi', 'Generator'), title: text, date, amount, notes: note } },
+  menus: { model: 'menu', read: [...M, 'warden', 'kitchen'], write: [...M, 'warden', 'kitchen'], fields: { date, meal: one('Breakfast', 'Lunch', 'Snacks', 'Dinner'), items: text } },
+  laundry: { model: 'laundry', read: [...M, 'warden', 'housekeeping'], write: [...M, 'warden', 'housekeeping'], fields: { customer: text, items: z.coerce.number().int().min(1), charge: amount, status: one('received', 'washing', 'ready', 'delivered', 'lost') } },
+  inventory: { model: 'inventory', read: [...M, 'warden', 'kitchen', 'housekeeping', 'accountant'], write: [...M, 'warden', 'kitchen', 'housekeeping'], fields: { name: text, unit: text, quantity: amount, minimum: amount, vendor: note } },
   amenities: { model: 'amenity', read: [...M, 'warden', 'receptionist'], write: M, fields: { name: text, price: amount, timings: note, status: one('available', 'unavailable') } },
-  visitors: { model: 'visitor', read: [...M, 'guard', 'warden', 'receptionist'], write: [...M, 'guard', 'receptionist'], fields: { name: text, phone, visiting: text, purpose: note, status: one('inside', 'left', 'denied') } },
+  visitors: { model: 'visitor', read: [...M, 'guard', 'warden', 'receptionist'], write: [...M, 'warden', 'guard', 'receptionist'], fields: { name: text, phone, visiting: text, purpose: note, status: one('inside', 'left', 'denied') } },
   expenses: { model: 'expense', read: ['owner', 'accountant'], write: ['owner', 'accountant'], fields: { category: text, date, amount, vendor: note, notes: note } },
   attendance: { model: 'attendance', read: [...M, 'warden'], write: [...M, 'warden'], fields: { staff: text, date, shift: one('Morning', 'Evening', 'Night', 'Full day'), status: one('present', 'absent', 'leave', 'half_day') } },
   payroll: { model: 'payroll', read: ['owner', 'accountant'], write: ['owner', 'accountant'], fields: { staff: text, date, salary: amount, advance: amount, overtime: amount, status: one('unpaid', 'paid') } },
@@ -66,7 +67,7 @@ router.get('/properties', allow(...M, 'accountant', 'warden', 'receptionist', 'g
   res.json(await db.property.findMany({ where: propWhere(req.user), orderBy: { id: 'asc' }, select: { id: true, name: true } }));
 });
 
-router.get('/meal-count', allow(...M, 'kitchen'), async (req, res) => {
+router.get('/meal-count', allow(...M, 'warden', 'kitchen'), async (req, res) => {
   const day = date.parse(req.query.date);
   const props = await db.property.findMany({ where: propWhere(req.user) });
   res.json(await Promise.all(props.map(async (p) => {
@@ -148,7 +149,7 @@ router.patch('/requests/:id', requestStaff, async (req, res) => {
 });
 
 // Enquiries and online bookings.
-const desk = allow(...M, 'receptionist');
+const desk = allow(...M, 'warden', 'receptionist');
 router.get('/enquiries', desk, async (req, res) => {
   const [enquiries, bookings] = await Promise.all([
     db.enquiry.findMany({ where: scoped(req.user), orderBy: { id: 'desc' }, take: 200 }),
@@ -187,7 +188,7 @@ router.post('/bookings/:id/cancel', desk, async (req, res) => {
 });
 
 // KYC documents. Every view is recorded in the audit log.
-const kyc = allow(...M, 'receptionist');
+const kyc = allow(...M, 'warden', 'receptionist');
 router.get('/tenants/:id/documents', kyc, async (req, res) => {
   res.json(await db.tenantDocument.findMany({ where: { tenantId: id(req.params.id), ...scoped(req.user) }, select: { id: true, kind: true, mime: true, createdAt: true } }));
 });
@@ -206,7 +207,7 @@ router.delete('/documents/:id', allow(...M), async (req, res) => {
   res.json({ ok: true });
 });
 
-router.get('/tenants/:id/agreement', allow(...M, 'receptionist'), async (req, res) => {
+router.get('/tenants/:id/agreement', allow(...M, 'warden', 'receptionist'), async (req, res) => {
   const a = await db.allocation.findFirst({
     where: { tenantId: id(req.params.id), organizationId: req.user.organizationId, endedAt: null, bed: { room: { property: propWhere(req.user) } } },
   });
@@ -216,7 +217,7 @@ router.get('/tenants/:id/agreement', allow(...M, 'receptionist'), async (req, re
 
 // Staff logins. Only the owner creates them and decides which properties they see.
 const owner = allow('owner');
-const staffRole = one('manager', 'accountant', 'warden', 'receptionist', 'guard', 'kitchen', 'housekeeping', 'maintenance');
+const staffRole = one('manager', 'accountant', 'warden', 'receptionist', 'guard', 'kitchen', 'housekeeping', 'maintenance').refine(isEnabled, 'Only warden logins can be created');
 const propertyList = z.array(z.number().int()).min(1, 'Pick at least one property');
 async function checkProps(user, ids) {
   const n = await db.property.count({ where: { organizationId: user.organizationId, id: { in: ids } } });
@@ -224,7 +225,7 @@ async function checkProps(user, ids) {
 }
 router.get('/staff', owner, async (req, res) => {
   res.json(await db.user.findMany({
-    where: { organizationId: req.user.organizationId, role: { notIn: ['owner', 'tenant', 'guardian'] } },
+    where: { organizationId: req.user.organizationId, role: { notIn: ['owner', 'tenant', 'guardian'], in: enabledRoles() } },
     orderBy: { id: 'desc' },
     select: { id: true, name: true, email: true, role: true, active: true, properties: { select: { propertyId: true } } },
   }));

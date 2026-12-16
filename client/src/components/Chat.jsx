@@ -57,7 +57,7 @@ export function TenantChat({ user, active }) {
     <div className="max-w-3xl space-y-5">
       <div>
         <h1 className="text-2xl font-semibold">Messages</h1>
-        <p className="mt-1 text-sm text-slate-600">Your owner, manager and warden can all see and reply here.</p>
+        <p className="mt-1 text-sm text-slate-600">Your PG owner and warden can both see and reply here.</p>
       </div>
       <Conversation path="/messages/mine" me={user} canSend={active} />
     </div>

@@ -11,7 +11,7 @@ async function extras() {
   const p = await db.property.findFirst({ where: { organizationId }, orderBy: { id: 'asc' } });
   if (!p) return;
   const passwordHash = await hash('demo1234');
-  const staff = [['warden', 'Selvam', 'warden'], ['manager', 'Priya', 'manager'], ['reception', 'Divya', 'receptionist'], ['guard', 'Muthu', 'guard'], ['kitchen', 'Kannan', 'kitchen'], ['housekeeping', 'Valli', 'housekeeping'], ['maintenance', 'Ravi', 'maintenance']];
+  const staff = [['warden', 'Selvam', 'warden']];
   for (const [mail, name, role] of staff) {
     await db.user.create({ data: { email: `${mail}@pgverse.test`, name, role, organizationId, passwordHash, properties: { create: [{ propertyId: p.id }] } } });
   }
@@ -45,10 +45,8 @@ async function main() {
   await user('admin@pgverse.test', 'Super Admin', 'super_admin');
   await user('dealpost@pgverse.test', 'Deal Post Admin', 'dealpost_admin');
   await user('owner@pgverse.test', 'Murugan', 'owner', org.id);
-  const acc = await user('accountant@pgverse.test', 'Lakshmi', 'accountant', org.id);
 
   const p = await db.property.create({ data: { organizationId: org.id, name: 'Green Nest PG', city: 'Chennai', category: 'Men', upiId: 'greennest@okdemo', payeeName: 'Green Nest PG' } });
-  await db.memberProperty.create({ data: { userId: acc.id, propertyId: p.id } });
   const beds = [];
   for (let f = 1; f <= 3; f++) for (let r = 1; r <= 5; r++) {
     const room = await db.room.create({ data: { organizationId: org.id, propertyId: p.id, floor: f, number: `${f}0${r}`, rent: 7500, deposit: 15000 } });

@@ -14,7 +14,7 @@ const ta = {
   // Menus, all roles
   Home: 'முகப்பு', Payments: 'பணம்', Messages: 'செய்திகள்', 'Complaints & requests': 'புகார் & கோரிக்கை', Food: 'உணவு', 'My documents': 'என் ஆவணங்கள்',
   Overview: 'மேலோட்டம்', 'Rooms & beds': 'அறை & படுக்கை', Tenants: 'தங்குபவர்கள்', Rent: 'வாடகை', 'Payment approvals': 'பணம் ஒப்புதல்', Complaints: 'புகார்கள்', Requests: 'கோரிக்கைகள்',
-  Enquiries: 'விசாரணைகள்', Operations: 'பராமரிப்பு பணிகள்', Reports: 'அறிக்கைகள்', Staff: 'பணியாளர்கள்', 'WiFi & settings': 'WiFi & அமைப்புகள்', 'Plan & support': 'திட்டம் & உதவி',
+  Enquiries: 'விசாரணைகள்', Operations: 'பராமரிப்பு பணிகள்', Reports: 'அறிக்கைகள்', Staff: 'பணியாளர்கள்', Wardens: 'வார்டன்கள்', Admin: 'நிர்வாகி', 'Super Admin': 'முதன்மை நிர்வாகி', 'WiFi & settings': 'WiFi & அமைப்புகள்', 'Plan & support': 'திட்டம் & உதவி',
   'PG owners': 'PG உரிமையாளர்கள்', Support: 'உதவி', 'Audit log': 'செயல் பதிவு', Clients: 'வாடிக்கையாளர்கள்', Leads: 'புதிய வாய்ப்புகள்', Billing: 'கட்டணம்', 'Revenue share': 'வருமான பங்கு',
   // Roles
   owner: 'உரிமையாளர்', manager: 'மேலாளர்', warden: 'வார்டன்', accountant: 'கணக்காளர்', receptionist: 'வரவேற்பாளர்', guard: 'காவலர்', kitchen: 'சமையலறை', housekeeping: 'துப்புரவு', maintenance: 'பராமரிப்பு', tenant: 'தங்குபவர்', guardian: 'பாதுகாவலர்',
@@ -56,7 +56,7 @@ const ta = {
   'Their name': 'அவர் பெயர்', 'Their email': 'அவர் மின்னஞ்சல்', 'Temporary password for them (8+ characters)': 'அவருக்கு தற்காலிக கடவுச்சொல் (8+ எழுத்துகள்)', 'Give access': 'அனுமதி கொடு',
   'Guardian login created': 'பாதுகாவலர் login உருவாக்கப்பட்டது', 'Guardian access removed': 'பாதுகாவலர் அனுமதி நீக்கப்பட்டது', 'Documents are available while you are staying at the PG.': 'PG-யில் தங்கியிருக்கும்போது ஆவணங்கள் கிடைக்கும்.',
   // Messages
-  'Your owner, manager and warden can all see and reply here.': 'உங்கள் உரிமையாளர், மேலாளர், வார்டன் இங்கே பார்த்து பதில் சொல்வார்கள்.', 'No messages yet. Say vanakkam 👋': 'இன்னும் செய்தி இல்லை. வணக்கம் சொல்லுங்கள் 👋',
+  'Your PG owner and warden can both see and reply here.': 'உங்கள் PG உரிமையாளரும் வார்டனும் இங்கே பார்த்து பதில் சொல்வார்கள்.', 'No messages yet. Say vanakkam 👋': 'இன்னும் செய்தி இல்லை. வணக்கம் சொல்லுங்கள் 👋',
   'Type a message…': 'செய்தி எழுதுங்கள்…', 'Conversations appear here once you have tenants.': 'தங்குபவர்கள் வந்ததும் உரையாடல்கள் இங்கே தெரியும்.', 'Start a conversation': 'பேச ஆரம்பியுங்கள்',
 };
 

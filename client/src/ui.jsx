@@ -200,7 +200,7 @@ export function Shell({ user, onLogout, tabs, tab, setTab, children }) {
         <div className="flex items-center justify-between rounded-2xl border border-slate-200 p-3 md:mt-auto">
           <div className="min-w-0">
             <div className="truncate text-sm font-medium">{user.name}</div>
-            <div className="text-[11px] capitalize text-slate-600">{user.role.replace('_', ' ')}</div>
+            <div className="text-[11px] capitalize text-slate-600">{{ super_admin: 'Super Admin', dealpost_admin: 'Admin', owner: 'PG Owner' }[user.role] || user.role.replace('_', ' ')}</div>
           </div>
           <div className="flex">
             <button onClick={() => setSettings(true)} aria-label="Account settings" className="rounded-lg p-2 hover:bg-slate-900/[0.06]"><Settings size={18} /></button>

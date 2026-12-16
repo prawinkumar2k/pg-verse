@@ -333,7 +333,7 @@ function Tenants({ role }) {
               {can(role, 'owner', 'accountant', 'manager', 'receptionist') && <button className={link} onClick={() => open('payment', x, { purpose: 'rent', mode: 'cash', amount: x.due || '' })}>Record payment</button>}
               {can(role, 'owner', 'accountant') && <button className={link} onClick={() => open('charge', x)}>Add charge</button>}
               {can(role, 'owner', 'manager', 'warden', 'receptionist') && <button className={link} onClick={() => open('password', x)}>Reset login</button>}
-              {can(role, 'owner', 'manager', 'receptionist') && <><button className={link} onClick={() => open('documents', x)}>ID proofs</button><button className={link} onClick={() => agreement(x)}>Agreement PDF</button></>}
+              {can(role, 'owner', 'manager', 'warden', 'receptionist') && <><button className={link} onClick={() => open('documents', x)}>ID proofs</button><button className={link} onClick={() => agreement(x)}>Agreement PDF</button></>}
               {can(role, 'owner', 'manager') && <><button className={link} onClick={() => open('transfer', x)}>Change bed</button><button className="text-[11px] text-slate-600 transition hover:text-rose-700" onClick={() => open('checkout', x)}>Check out</button></>}
             </div>
           </Card>
@@ -396,7 +396,7 @@ function Tenants({ role }) {
   );
 }
 
-const staffRoles = ['manager', 'warden', 'accountant', 'receptionist', 'guard', 'kitchen', 'housekeeping', 'maintenance'];
+const staffRoles = ['warden'];
 
 function Staff() {
   const { data, error, reload } = useData('/ops/staff');
@@ -427,10 +427,10 @@ function Staff() {
   return (
     <div className="max-w-4xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Staff logins</h1>
-        <Button onClick={() => setForm({ role: 'warden', propertyIds: properties.map((p) => p.id) })}><Plus size={16} />Add staff</Button>
+        <h1 className="text-2xl font-semibold">Warden logins</h1>
+        <Button onClick={() => setForm({ role: 'warden', propertyIds: properties.map((p) => p.id) })}><Plus size={16} />Add warden</Button>
       </div>
-      {data.length === 0 && <Card><p className="text-sm text-slate-600">Create logins for your warden, manager, accountant and other staff.</p></Card>}
+      {data.length === 0 && <Card><p className="text-sm text-slate-600">Create a login for each of your wardens.</p></Card>}
       {data.map((u, i) => (
         <Card key={u.id} delay={i * 0.05} className="flex flex-wrap items-center gap-3 !p-4">
           <div className="min-w-0 flex-1">
@@ -456,7 +456,7 @@ function Staff() {
           </form>
         )}
       </Modal>
-      <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? 'Edit staff' : 'New staff login'}>
+      <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? 'Edit warden' : 'New warden login'}>
         {form && (
           <form onSubmit={save} className="space-y-3">
             {!form.id && <>
@@ -601,10 +601,10 @@ export default function Owner({ user, onLogout }) {
     { id: 'proofs', label: 'Payment approvals', icon: FileCheck2, roles: ['owner', 'accountant'], page: <Proofs /> },
     { id: 'complaints', label: 'Complaints', icon: MessageSquareWarning, roles: ['owner', 'manager', 'warden', 'housekeeping', 'maintenance'], page: <Complaints user={user} /> },
     { id: 'requests', label: 'Requests', icon: ClipboardList, roles: ['owner', 'manager', 'warden'], page: <Requests role={role} /> },
-    { id: 'enquiries', label: 'Enquiries', icon: Inbox, roles: ['owner', 'manager', 'receptionist'], page: <Enquiries /> },
+    { id: 'enquiries', label: 'Enquiries', icon: Inbox, roles: ['owner', 'manager', 'warden', 'receptionist'], page: <Enquiries /> },
     { id: 'operations', label: 'Operations', icon: Wrench, roles: modulesFor(role).length ? [role] : [], page: <Operations role={role} /> },
     { id: 'reports', label: 'Reports', icon: BarChart3, roles: ['owner', 'accountant'], page: <Reports /> },
-    { id: 'staff', label: 'Staff', icon: ShieldCheck, roles: ['owner'], page: <Staff /> },
+    { id: 'staff', label: 'Wardens', icon: ShieldCheck, roles: ['owner'], page: <Staff /> },
     { id: 'settings', label: 'WiFi & settings', icon: Settings2, roles: ['owner', 'manager', 'warden'], page: <PropertySettings role={role} /> },
     { id: 'support', label: 'Plan & support', icon: LifeBuoy, roles: ['owner'], page: <Support /> },
   ];

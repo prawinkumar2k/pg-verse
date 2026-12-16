@@ -8,6 +8,7 @@ const { notifyUsers, staffOf } = require('../notify');
 const { ApiError, audit, todayIST, id, totalDue, dueOf, depositHeld } = require('../util');
 
 const tenant = allow('tenant');
+const { isEnabled } = require('../roles');
 
 // Former residents keep read access to their invoices and receipts. Actions need an active stay.
 async function me(user, { active = true } = {}) {
@@ -45,7 +46,7 @@ router.get('/home', tenant, async (req, res) => {
   const { wifiName, wifiPassword } = room.property;
   res.json({
     wifi: wifiName && !t.stay.endedAt ? { name: wifiName, locked: !unlocked, ...(unlocked && { password: wifiPassword }) } : null,
-    name: req.user.name, active: !t.stay.endedAt, consentAt: t.consentAt, guardian,
+    name: req.user.name, active: !t.stay.endedAt, consentAt: t.consentAt, guardian, guardianLogins: isEnabled('guardian'),
     stay: { property: room.property.name, city: room.property.city, room: room.number, bed: t.stay.bed.label, rent: Number(t.stay.rent), cycle: t.stay.cycle, deposit: Number(t.stay.deposit), depositHeld: held, since: t.stay.startsOn },
     pay: { upiId: room.property.upiId, payeeName: room.property.payeeName },
     due: totalDue(invoices),
@@ -143,6 +144,7 @@ router.get('/agreement', tenant, async (req, res) => {
 
 // The tenant decides whether a parent or guardian can see their dues, and can withdraw it.
 router.post('/guardian', tenant, async (req, res) => {
+  if (!isEnabled('guardian')) throw new ApiError(403, 'Guardian logins are not available');
   const b = z.object({
     name: z.string().trim().min(2, 'Enter their name'), email: z.string().email('Enter a valid email').transform((s) => s.toLowerCase()),
     password: z.string().min(8, 'Password needs at least 8 characters'),

@@ -346,7 +346,7 @@ function Profile({ data, reload }) {
           <Button className="w-full" disabled={!file || !consent}>Upload</Button>
         </form>
       </Card>
-      <Card delay={0.16}>
+      {data.guardianLogins && <Card delay={0.16}>
         <h2 className="font-medium">Parent / guardian access</h2>
         {data.guardian ? (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
@@ -362,7 +362,7 @@ function Profile({ data, reload }) {
             <Button className="w-full">Give access</Button>
           </form>
         )}
-      </Card>
+      </Card>}
     </div>
   );
 }

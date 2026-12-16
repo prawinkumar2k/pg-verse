@@ -1,4 +1,5 @@
 process.env.NODE_ENV = 'test';
+process.env.ENABLED_ROLES = 'all';
 process.env.DATABASE_URL = 'mysql://root@127.0.0.1:3307/pgverse_test';
 process.env.JWT_SECRET = 'test-secret';
 process.env.FILE_KEY = 'ab'.repeat(32);
@@ -699,5 +700,54 @@ describe('outgoing email', () => {
     if (url !== undefined) process.env.SMTP_URL = url;
     expect(sent).toHaveLength(0);
     expect((await db.emailOutbox.findFirst({ where: { subject: 'wait' } })).status).toBe('queued');
+  });
+});
+
+describe('only five logins', () => {
+  const { hash } = require('@node-rs/argon2');
+  const login = (role) => api().post('/api/v1/auth/login').send({ email: role + '@five.co', password: 'password123' });
+  const as = (token) => ({
+    get: (path) => api().get('/api/v1' + path).set('Authorization', 'Bearer ' + token),
+    post: (path, body) => api().post('/api/v1' + path).set('Authorization', 'Bearer ' + token).send(body),
+  });
+  const off = ['manager', 'accountant', 'receptionist', 'guard', 'kitchen', 'housekeeping', 'maintenance', 'guardian', 'support_admin'];
+  let property;
+  beforeAll(async () => {
+    const passwordHash = await hash('password123');
+    const org = await db.organization.create({ data: { name: 'Five PG', status: 'active' } });
+    property = await db.property.create({ data: { organizationId: org.id, name: 'Five', city: 'Salem', category: 'Men', upiId: 'five@upi', payeeName: 'Five' } });
+    for (const role of [...off, 'super_admin', 'dealpost_admin', 'owner', 'warden', 'tenant']) {
+      await db.user.create({ data: { email: role + '@five.co', name: role, role, organizationId: org.id, passwordHash, ...(role === 'warden' && { properties: { create: [{ propertyId: property.id }] } }) } });
+    }
+  });
+  afterEach(() => { process.env.ENABLED_ROLES = 'all'; });
+  test.each(['super_admin', 'dealpost_admin', 'owner', 'warden', 'tenant'])('%s can log in', async (role) => {
+    delete process.env.ENABLED_ROLES;
+    expect((await login(role)).status).toBe(200);
+  });
+  test.each(off)('%s cannot log in', async (role) => {
+    delete process.env.ENABLED_ROLES;
+    expect((await login(role)).status).toBe(403);
+  });
+  test('someone already signed in with a switched-off role is cut off at once', async () => {
+    const { accessToken } = (await login('manager')).body;
+    expect((await as(accessToken).get('/ops/properties')).status).toBe(200);
+    delete process.env.ENABLED_ROLES;
+    expect((await as(accessToken).get('/ops/properties')).status).toBe(401);
+  });
+  test('an owner can create a warden login and nothing else', async () => {
+    delete process.env.ENABLED_ROLES;
+    const owner = as((await login('owner')).body.accessToken);
+    const make = (role) => owner.post('/ops/staff', { name: 'New person', email: 'new-' + role + '@five.co', password: 'temporary1', role, propertyIds: [property.id] });
+    expect((await make('manager')).status).toBe(400);
+    expect((await make('warden')).status).toBe(201);
+  });
+  test.each(['/ops/enquiries', '/ops/visitors', '/ops/menus', '/ops/laundry', '/ops/inventory', '/ops/maintenance', '/ops/utilities', '/ops/meal-count?date=2026-12-16'])('the warden takes over %s', async (path) => {
+    delete process.env.ENABLED_ROLES;
+    expect((await as((await login('warden')).body.accessToken).get(path)).status).toBe(200);
+  });
+  test.each(['/ops/expenses', '/ops/payroll', '/money/reports', '/owner/proofs', '/ops/staff'])('money and logins stay with the owner: %s', async (path) => {
+    delete process.env.ENABLED_ROLES;
+    expect((await as((await login('warden')).body.accessToken).get(path)).status).toBe(403);
   });
 });
