@@ -1,0 +1,14 @@
+{
+  "name": "pgverse",
+  "private": true,
+  "workspaces": ["server", "client"],
+  "scripts": {
+    "db": "node scripts/dev-db.js",
+    "setup": "npm run migrate -w server && npm run seed -w server",
+    "dev": "concurrently -k -n db,api,web -c yellow,cyan,magenta \"node scripts/dev-db.js\" \"npm run dev -w server\" \"npm run dev -w client\"",
+    "test": "npm test -w server",
+    "build": "npm run build -w client",
+    "backup": "node scripts/backup.js"
+  },
+  "devDependencies": { "concurrently": "^9.1.0" }
+}

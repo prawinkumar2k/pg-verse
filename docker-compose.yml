@@ -1,0 +1,37 @@
+# Set the values in a .env file next to this one, see deploy/env.example
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: pgverse
+      MYSQL_USER: pgverse
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u pgverse -p$$MYSQL_PASSWORD"]
+      interval: 5s
+      retries: 30
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: mysql://pgverse:${DB_PASSWORD}@db:3306/pgverse
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      FILE_KEY: ${FILE_KEY:?set FILE_KEY}
+      APP_URL: ${APP_URL:?set APP_URL}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      PORT: 4000
+    ports:
+      - "127.0.0.1:4000:4000"
+    volumes:
+      - uploads:/app/server/uploads
+volumes:
+  db:
+  uploads:
