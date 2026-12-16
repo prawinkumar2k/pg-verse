@@ -668,3 +668,36 @@ describe('Android push through Firebase', () => {
     expect(await db.pushSubscription.count({ where: { userId: user.id } })).toBe(0);
   });
 });
+
+describe('outgoing email', () => {
+  const nodemailer = require('nodemailer');
+  const { flushEmails } = require('../src/notify');
+  let sent, spy;
+  beforeEach(async () => {
+    await db.emailOutbox.deleteMany({});
+    sent = [];
+    spy = jest.spyOn(nodemailer, 'createTransport').mockReturnValue({ sendMail: async (m) => { sent.push(m); } });
+    process.env.GMAIL_USER = 'sender@gmail.com';
+    process.env.GMAIL_APP_PASSWORD = 'abcd efgh ijkl mnop';
+  });
+  afterEach(() => { spy.mockRestore(); delete process.env.GMAIL_USER; delete process.env.GMAIL_APP_PASSWORD; });
+  test('real addresses are sent to, demo addresses are skipped', async () => {
+    await db.emailOutbox.createMany({ data: [
+      { to: 'owner@pgverse.test', subject: 'demo', body: 'x' },
+      { to: 'someone@realpg.in', subject: 'real', body: 'x' },
+    ] });
+    await flushEmails();
+    expect(sent.map((m) => m.to)).toEqual(['someone@realpg.in']);
+    expect((await db.emailOutbox.findFirst({ where: { subject: 'demo' } })).status).toBe('skipped');
+    expect((await db.emailOutbox.findFirst({ where: { subject: 'real' } })).status).toBe('sent');
+  });
+  test('nothing is sent while mail is not configured', async () => {
+    delete process.env.GMAIL_USER;
+    const url = process.env.SMTP_URL; process.env.SMTP_URL = '';
+    await db.emailOutbox.create({ data: { to: 'someone@realpg.in', subject: 'wait', body: 'x' } });
+    await flushEmails();
+    if (url !== undefined) process.env.SMTP_URL = url;
+    expect(sent).toHaveLength(0);
+    expect((await db.emailOutbox.findFirst({ where: { subject: 'wait' } })).status).toBe('queued');
+  });
+});

@@ -137,6 +137,8 @@ async function tick() {
 function start() {
   tick();
   setInterval(tick, 5 * 60 * 1000).unref();
+  // Email has its own, shorter timer: nobody should wait five minutes for a password reset link.
+  setInterval(() => flushEmails().catch((e) => console.error('Email job failed:', e.message)), 30 * 1000).unref();
 }
 
 module.exports = { generateRent, billStay, addLateFees, sendReminders, tick, start };

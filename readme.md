@@ -115,6 +115,12 @@ Until this is set up, the Android app shows notifications only while it is runni
 3. In Project settings > Service accounts, generate a private key, save it as `secrets/fcm.json` (never commit it), and set `FCM_SERVICE_ACCOUNT` to its path (`server/.env`), or to `/app/secrets/fcm.json` for Docker
 4. Restart the server
 
+## Email
+
+For Gmail, set `GMAIL_USER` (the address) and `GMAIL_APP_PASSWORD` in `server/.env`. Any other provider works through `SMTP_URL`. Addresses ending in `.test`, such as the demo accounts, are never mailed.
+
+`npm run check` tells you whether email and Android push are set up correctly, and sends a test email to `GMAIL_USER`.
+
 ## Language
 
 The language button (top of the app, and on the login page) switches between English and Tamil. Translations are in `client/src/i18n.js`. The login page, all menus and the whole tenant app are translated; the inside of staff screens is in English.

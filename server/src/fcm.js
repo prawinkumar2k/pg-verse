@@ -1,12 +1,13 @@
 // Push to the Android app through Firebase Cloud Messaging. Off until FCM_SERVICE_ACCOUNT points at a service account key file.
 const fs = require('fs');
+const path = require('path');
 const jwt = require('jsonwebtoken');
 
 let account, token = null, expires = 0;
 function load() {
   if (account !== undefined) return account;
   const file = process.env.FCM_SERVICE_ACCOUNT;
-  try { account = file ? JSON.parse(fs.readFileSync(file, 'utf8')) : null; }
+  try { account = file ? JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8')) : null; }
   catch (e) { console.error('FCM_SERVICE_ACCOUNT could not be read:', e.code || e.name); account = null; }
   return account;
 }
@@ -44,4 +45,4 @@ async function send(device, title, body) {
   return true;
 }
 
-module.exports = { enabled, send, reset };
+module.exports = { enabled, send, reset, accessToken };

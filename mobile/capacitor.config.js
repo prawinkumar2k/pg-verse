@@ -10,6 +10,8 @@ module.exports = {
   appName: 'PGVERSE',
   webDir: 'www',
   ...(firebase && { appendUserAgent: 'PGVERSE-FCM' }),
+  // Show a push as a normal notification even while the app is open.
+  plugins: { PushNotifications: { presentationOptions: ['badge', 'sound', 'alert'] } },
   server: {
     url: new URL('/app', url).href,
     cleartext: url.startsWith('http://'),
