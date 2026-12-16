@@ -21,3 +21,14 @@ body {
   .printable, .printable * { visibility: visible; color: #000 !important; }
   .printable { position: fixed; inset: 0; background: #fff !important; }
 }
+
+/* Grid cells may shrink below their longest word or option, so long text (Tamil especially) never widens the page. */
+.grid > * { min-width: 0; }
+
+/* Keep content clear of the notch when a phone is held sideways. */
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+
+/* iOS Safari zooms the whole page when a focused field has text smaller than 16px. */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']), select, textarea { font-size: 16px !important; }
+}

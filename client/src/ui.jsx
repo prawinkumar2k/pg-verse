@@ -34,7 +34,7 @@ export function Toasts({ children }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="fixed bottom-20 right-5 z-50 md:bottom-5 flex flex-col gap-2">
+      <div className="fixed bottom-20 left-5 right-5 z-50 flex flex-col items-end gap-2 pointer-events-none md:bottom-5 md:left-auto md:max-w-md">
         <AnimatePresence>
           {items.map((t) => (
             <motion.div key={t.id} layout initial={{ opacity: 0, x: 60, scale: 0.9 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 60 }}
@@ -151,7 +151,7 @@ export function Modal({ open, onClose, title, children }) {
       {open && (
         <motion.div className="fixed inset-0 z-40 grid place-items-center bg-slate-900/40 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
           <motion.div initial={{ scale: 0.92, y: 24 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.95, opacity: 0 }} transition={{ type: 'spring', stiffness: 320, damping: 26 }}
-            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6" onClick={(e) => e.stopPropagation()}>
+            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-semibold">{title}</h3>
               <button onClick={onClose} aria-label="Close" className="rounded-lg p-1 hover:bg-slate-900/[0.06]"><X size={18} /></button>
@@ -187,9 +187,9 @@ export function Shell({ user, onLogout, tabs, tab, setTab, children }) {
   useEffect(() => onOpen((title) => latest.current(title)), []);
   return (
     <div className="min-h-screen md:flex">
-      <aside className="flex flex-col gap-6 border-slate-200 p-4 md:w-60 md:border-r">
+      <aside className="flex flex-col gap-6 border-slate-200 p-4 md:sticky md:top-0 md:h-dvh md:w-60 md:shrink-0 md:self-start md:border-r">
         <div className="flex items-center justify-between"><Logo /><div className="flex items-center"><button onClick={toggleLang} data-no-i18n className="flex items-center gap-1 rounded-lg p-2 text-[11px] text-slate-600 hover:bg-slate-900/[0.06]"><Languages size={16} />{otherLang}</button><Notifications onPick={(t) => latest.current(t)} /></div></div>
-        <nav className="fixed inset-x-0 bottom-0 z-30 flex gap-1 overflow-x-auto border-t border-slate-200 bg-white px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] [scrollbar-width:none] md:static md:flex-col md:border-0 md:bg-transparent md:p-0">
+        <nav className="fixed inset-x-0 bottom-0 z-30 flex gap-1 overflow-x-auto border-t border-slate-200 bg-white px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] [scrollbar-width:none] md:static md:min-h-0 md:flex-1 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-0 md:bg-transparent md:p-0">
           {tabs.map(({ id, label, icon: Icon }) => (
             <button key={id} onClick={() => setTab(id)} className={`relative flex min-w-[4.75rem] shrink-0 flex-col items-center gap-1 whitespace-nowrap rounded-xl px-2 py-1.5 text-[10px] transition-colors md:min-w-0 md:flex-row md:gap-3 md:px-3 md:py-2.5 md:text-sm ${tab === id ? 'text-slate-950' : 'text-slate-600 hover:text-slate-900'}`}>
               {tab === id && <motion.span layoutId="nav" className="absolute inset-0 rounded-xl bg-lime-300" transition={{ type: 'spring', stiffness: 400, damping: 32 }} />}

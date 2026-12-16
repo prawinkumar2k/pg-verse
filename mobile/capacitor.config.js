@@ -9,6 +9,8 @@ module.exports = {
   appId: 'com.dealpost.pgverse',
   appName: 'PGVERSE',
   webDir: 'www',
+  // Android 15 draws apps under the status and navigation bars unless told otherwise.
+  android: { adjustMarginsForEdgeToEdge: 'auto' },
   ...(firebase && { appendUserAgent: 'PGVERSE-FCM' }),
   // Show a push as a normal notification even while the app is open.
   plugins: { PushNotifications: { presentationOptions: ['badge', 'sound', 'alert'] } },
