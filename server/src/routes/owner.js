@@ -6,6 +6,8 @@ const { allow } = require('../auth');
 const files = require('../files');
 const { notifyUsers } = require('../notify');
 const u_ = require('../util');
+const stays = require('../stays');
+const { openStay } = stays;
 const { ApiError, audit, todayIST, id, paise, totalDue, scoped, propWhere, ownProperty, settleTenant, depositHeld, tx } = u_;
 
 const readers = allow('owner', 'manager', 'accountant', 'warden', 'receptionist');
@@ -100,7 +102,7 @@ router.get('/tenants', readers, async (req, res) => {
   res.json(rows.map((a) => ({
     id: a.tenantId, name: a.tenant.user.name, email: a.tenant.user.email, phone: a.tenant.phone,
     propertyId: a.bed.room.propertyId, property: a.bed.room.property.name, room: a.bed.room.number, bed: a.bed.label,
-    since: a.startsOn,
+    since: a.startsOn, cycle: a.cycle,
     ...(u.role !== 'warden' && {
       rent: Number(a.rent), due: totalDue(a.tenant.invoices), deposit: Number(a.deposit),
       depositHeld: held.filter((h) => h.tenantId === a.tenantId).reduce((s, h) => s + paise(h._sum.amount) * (h.type === 'received' ? 1 : -1), 0) / 100,
@@ -116,7 +118,12 @@ router.post('/checkins', frontDesk, async (req, res) => {
     password: z.string().min(8, 'Password needs at least 8 characters'),
     startsOn: z.string().date(),
     bookingId: z.number().int().optional(),
-  }).parse(req.body);
+    cycle: z.enum(['monthly', 'weekly', 'daily']).default('monthly'),
+    rent: z.coerce.number().positive('Enter the rent').optional(),
+  }).refine((v) => v.cycle === 'monthly' || v.rent, { message: 'Enter the rent per day or week' }).parse(req.body);
+  if (b.cycle !== 'monthly' && b.startsOn < new Date(Date.parse(todayIST()) - 90 * 86400000).toISOString().slice(0, 10)) {
+    throw new ApiError(400, 'A daily or weekly stay cannot start more than 90 days ago');
+  }
   const org = req.user.organizationId;
   const bed = await db.bed.findFirst({ where: { id: b.bedId, organizationId: org, room: { property: propWhere(req.user) } }, include: { room: true } });
   if (!bed) throw new ApiError(404, 'Bed not found');
@@ -141,7 +148,8 @@ router.post('/checkins', frontDesk, async (req, res) => {
         const user = await t.user.create({ data: { email: b.email, name: b.name, passwordHash, role: 'tenant', organizationId: org, mustChangePassword: true } });
         ten = await t.tenant.create({ data: { organizationId: org, userId: user.id, phone: b.phone } });
       }
-      await t.allocation.create({ data: { organizationId: org, bedId: bed.id, tenantId: ten.id, rent: bed.room.rent, deposit: bed.room.deposit, startsOn: new Date(b.startsOn) } });
+      const stay = await t.allocation.create({ data: { organizationId: org, bedId: bed.id, tenantId: ten.id, cycle: b.cycle, rent: b.rent ?? bed.room.rent, deposit: bed.room.deposit, startsOn: new Date(b.startsOn) } });
+      if (b.cycle !== 'monthly') await require('../jobs').billStay(t, stay, bed.room.propertyId);
       await audit(t, req.user, 'tenant.checkin', `${b.name} → room ${bed.room.number}${bed.label}`);
       return ten;
     });
@@ -173,32 +181,71 @@ router.post('/tenants/:id/password', frontDesk, async (req, res) => {
   res.json({ ok: true, email: a.tenant.user.email });
 });
 
-async function openStay(client, user, tenantId) {
-  const a = await client.allocation.findFirst({
-    where: { tenantId, organizationId: user.organizationId, endedAt: null, bed: { room: { property: propWhere(user) } } },
-    include: { bed: { include: { room: true } }, tenant: { include: { user: true } } },
-  });
-  if (!a) throw new ApiError(404, 'Active tenant not found');
-  return a;
-}
-
 router.post('/transfers', allow('owner', 'manager'), async (req, res) => {
   const b = z.object({ tenantId: z.number().int(), bedId: z.number().int() }).parse(req.body);
-  try {
-    await tx(async (t) => {
-      await u_.lockTenant(t, b.tenantId);
-      const a = await openStay(t, req.user, b.tenantId);
-      const bed = await t.bed.findFirst({ where: { id: b.bedId, organizationId: req.user.organizationId, room: { propertyId: a.bed.room.propertyId } }, include: { room: true } });
-      if (!bed) throw new ApiError(404, 'Pick a bed in the same property');
-      if (await t.booking.count({ where: { bedId: bed.id, status: 'held', expiresAt: { gt: new Date() } } })) throw new ApiError(409, 'That bed is held for a booking');
-      await t.allocation.update({ where: { id: a.id }, data: { endedAt: new Date() } });
-      await t.allocation.create({ data: { organizationId: a.organizationId, bedId: bed.id, tenantId: b.tenantId, rent: bed.room.rent, deposit: a.deposit, startsOn: new Date(todayIST()) } });
-      await audit(t, req.user, 'tenant.transfer', `${a.tenant.user.name}: ${a.bed.room.number}${a.bed.label} → ${bed.room.number}${bed.label}`);
-    });
-  } catch (e) {
-    if (e.code === 'P2002' || e.code === 'P2034') throw new ApiError(409, 'That bed is already occupied');
-    throw e;
-  }
+  await tx((t) => stays.transfer(t, req.user, b.tenantId, b.bedId)).catch(stays.conflict);
+  res.json({ ok: true });
+});
+
+const manage = allow('owner', 'manager');
+const roomFields = { rent: z.coerce.number().positive('Enter the rent'), deposit: z.coerce.number().min(0, 'Deposit cannot be negative') };
+
+async function findRoom(req, roomId) {
+  const room = await db.room.findFirst({ where: { id: roomId, organizationId: req.user.organizationId, property: propWhere(req.user) }, include: { beds: true } });
+  if (!room) throw new ApiError(404, 'Room not found');
+  return room;
+}
+
+router.post('/properties/:id/rooms', manage, async (req, res) => {
+  const b = z.object({
+    ...roomFields, number: z.string().trim().min(1, 'Enter the room number').max(20),
+    floor: z.coerce.number().int().min(0).max(100), beds: z.coerce.number().int().min(1, 'A room needs at least one bed').max(26),
+  }).parse(req.body);
+  const p = await ownProperty(req.user, id(req.params.id));
+  const org = req.user.organizationId;
+  await tx(async (t) => {
+    await t.$queryRaw`SELECT id FROM Property WHERE id = ${p.id} FOR UPDATE`;
+    if (await t.room.count({ where: { propertyId: p.id, number: b.number } })) throw new ApiError(409, `Room ${b.number} already exists`);
+    const room = await t.room.create({ data: { organizationId: org, propertyId: p.id, number: b.number, floor: b.floor, rent: b.rent, deposit: b.deposit } });
+    await t.bed.createMany({ data: Array.from({ length: b.beds }, (_, i) => ({ organizationId: org, roomId: room.id, label: String.fromCharCode(65 + i) })) });
+    await audit(t, req.user, 'room.created', `${p.name} · ${b.number}`);
+  });
+  res.status(201).json({ ok: true });
+});
+
+router.patch('/rooms/:id', manage, async (req, res) => {
+  const b = z.object({ ...roomFields, applyToTenants: z.boolean().default(false) }).parse(req.body);
+  const room = await findRoom(req, id(req.params.id));
+  await tx(async (t) => {
+    await t.room.update({ where: { id: room.id }, data: { rent: b.rent, deposit: b.deposit } });
+    if (b.applyToTenants) await t.allocation.updateMany({ where: { endedAt: null, cycle: 'monthly', bedId: { in: room.beds.map((x) => x.id) } }, data: { rent: b.rent } });
+    await audit(t, req.user, 'room.updated', `${room.number} · rent ₹${b.rent}${b.applyToTenants ? ' (current tenants too)' : ''}`);
+  });
+  res.json({ ok: true });
+});
+
+router.post('/rooms/:id/beds', manage, async (req, res) => {
+  const roomId = (await findRoom(req, id(req.params.id))).id;
+  await tx(async (t) => {
+    await t.$queryRaw`SELECT id FROM Room WHERE id = ${roomId} FOR UPDATE`;
+    const used = new Set((await t.bed.findMany({ where: { roomId } })).map((x) => x.label));
+    const label = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find((l) => !used.has(l));
+    if (!label) throw new ApiError(409, 'This room already has 26 beds');
+    await t.bed.create({ data: { organizationId: req.user.organizationId, roomId, label } });
+  });
+  res.status(201).json({ ok: true });
+});
+
+// Only a bed that was never used can be removed, so stay history is never lost.
+router.delete('/beds/:id', manage, async (req, res) => {
+  const bed = await db.bed.findFirst({ where: { id: id(req.params.id), organizationId: req.user.organizationId, room: { property: propWhere(req.user) } } });
+  if (!bed) throw new ApiError(404, 'Bed not found');
+  await tx(async (t) => {
+    await t.$queryRaw`SELECT id FROM Bed WHERE id = ${bed.id} FOR UPDATE`;
+    const used = await t.allocation.count({ where: { bedId: bed.id } }) + await t.booking.count({ where: { bedId: bed.id } });
+    if (used) throw new ApiError(409, 'This bed has stay or booking history, so it cannot be removed');
+    await t.bed.delete({ where: { id: bed.id } });
+  });
   res.json({ ok: true });
 });
 
@@ -216,6 +263,7 @@ router.post('/checkouts', allow('owner', 'manager'), async (req, res) => {
     if (await t.paymentProof.count({ where: { ...where, status: 'pending' } })) throw new ApiError(409, 'This tenant has a payment waiting for verification. Approve or reject it first');
     const base = { organizationId: a.organizationId, propertyId: a.bed.room.propertyId, tenantId: b.tenantId };
     const today = todayIST();
+    if (a.cycle !== 'monthly') await require('../jobs').billStay(t, a, base.propertyId, today);
     if (b.damage) {
       await t.rentInvoice.create({ data: { ...base, period: today.slice(0, 7), ref: `damage:${a.id}`, description: b.damageReason, amount: b.damage, dueOn: new Date(today) } });
     }

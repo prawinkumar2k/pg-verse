@@ -88,6 +88,7 @@ model User {
   tokenVersion       Int              @default(0)
   mfaSecret          String?
   mfaEnabled         Boolean          @default(false)
+  recoveryCodes      String?          @db.Text
   createdAt          DateTime         @default(now())
   sessions           LoginSession[]
   tenant             Tenant?
@@ -196,6 +197,7 @@ model Allocation {
   tenantId       Int
   tenant         Tenant    @relation(fields: [tenantId], references: [id])
   rent           Decimal   @db.Decimal(12, 2)
+  cycle          String    @default("monthly")
   deposit        Decimal   @db.Decimal(12, 2)
   startsOn       DateTime  @db.Date
   endedAt        DateTime?
@@ -211,7 +213,7 @@ model RentInvoice {
   propertyId     Int
   tenantId       Int
   tenant         Tenant   @relation(fields: [tenantId], references: [id])
-  period         String   @db.Char(7)
+  period         String   @db.VarChar(10)
   ref            String   @default("rent") @db.VarChar(64)
   description    String   @default("Monthly rent")
   amount         Decimal  @db.Decimal(12, 2)
@@ -625,4 +627,14 @@ model Message {
 
   @@index([organizationId])
   @@index([tenantId])
+}
+
+model Otp {
+  phone       String   @id
+  codeHash    String
+  expiresAt   DateTime
+  attempts    Int      @default(0)
+  sent        Int      @default(1)
+  windowStart DateTime
+  sentAt      DateTime
 }

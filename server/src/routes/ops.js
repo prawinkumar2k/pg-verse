@@ -5,7 +5,8 @@ const { db } = require('../db');
 const { allow } = require('../auth');
 const files = require('../files');
 const { notifyUsers } = require('../notify');
-const { ApiError, audit, id, scoped, propWhere, ownProperty } = require('../util');
+const { ApiError, audit, id, scoped, propWhere, ownProperty, tx } = require('../util');
+const stays = require('../stays');
 
 const text = z.string().trim().min(1, 'This field is required').max(190);
 const note = z.string().trim().max(490).default('');
@@ -131,10 +132,17 @@ router.get('/requests', requestStaff, async (req, res) => {
   res.json(rows.map((r) => ({ ...r, tenant: tenants.find((t) => t.id === r.tenantId)?.user.name })));
 });
 router.patch('/requests/:id', requestStaff, async (req, res) => {
-  const { status } = z.object({ status: one('approved', 'rejected') }).parse(req.body);
+  const { status, bedId } = z.object({ status: one('approved', 'rejected'), bedId: z.number().int().optional() }).parse(req.body);
   const r = await db.tenantRequest.findFirst({ where: { id: id(req.params.id), ...scoped(req.user), status: 'pending' } });
   if (!r) throw new ApiError(409, 'This request was not found or is already answered');
-  await db.tenantRequest.update({ where: { id: r.id }, data: { status } });
+  const moving = status === 'approved' && r.kind === 'Room change';
+  if (moving && !M.includes(req.user.role)) throw new ApiError(403, 'Only the owner or manager can approve a room change');
+  if (moving && !bedId) throw new ApiError(400, 'Pick the bed to move them to');
+  await tx(async (t) => {
+    const { count } = await t.tenantRequest.updateMany({ where: { id: r.id, status: 'pending' }, data: { status } });
+    if (!count) throw new ApiError(409, 'This request is already answered');
+    if (moving) await stays.transfer(t, req.user, r.tenantId, bedId);
+  }).catch(stays.conflict);
   await notifyUsers({ tenant: { id: r.tenantId } }, `Request ${status}`, `Your ${r.kind.toLowerCase()} request was ${status}.`);
   res.json({ ok: true });
 });

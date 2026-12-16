@@ -38,14 +38,15 @@ router.get('/home', tenant, async (req, res) => {
     t.guardianId ? db.user.findUnique({ where: { id: t.guardianId }, select: { name: true, email: true } }) : null,
   ]);
   const { room } = t.stay.bed;
-  // WiFi opens once the most recent rent bill is fully paid. The password is not sent before that.
-  const rentBill = invoices.find((i) => i.ref === 'rent');
-  const unlocked = !t.stay.endedAt && !!rentBill && dueOf(rentBill) <= 0;
+  // WiFi is open once the tenant has paid rent and no rent bill is past its due date.
+  // The password is not sent to the browser otherwise.
+  const bills = invoices.filter((i) => i.ref === 'rent');
+  const unlocked = !t.stay.endedAt && bills.some((i) => dueOf(i) <= 0) && bills.every((i) => dueOf(i) <= 0 || i.dueOn >= today);
   const { wifiName, wifiPassword } = room.property;
   res.json({
     wifi: wifiName && !t.stay.endedAt ? { name: wifiName, locked: !unlocked, ...(unlocked && { password: wifiPassword }) } : null,
     name: req.user.name, active: !t.stay.endedAt, consentAt: t.consentAt, guardian,
-    stay: { property: room.property.name, city: room.property.city, room: room.number, bed: t.stay.bed.label, rent: Number(t.stay.rent), deposit: Number(t.stay.deposit), depositHeld: held, since: t.stay.startsOn },
+    stay: { property: room.property.name, city: room.property.city, room: room.number, bed: t.stay.bed.label, rent: Number(t.stay.rent), cycle: t.stay.cycle, deposit: Number(t.stay.deposit), depositHeld: held, since: t.stay.startsOn },
     pay: { upiId: room.property.upiId, payeeName: room.property.payeeName },
     due: totalDue(invoices),
     invoices, proofs: proofs.map(({ file, ...p }) => p),

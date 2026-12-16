@@ -1,14 +1,43 @@
 const { db } = require('./db');
 const { notifyUsers, staffOf, flushEmails } = require('./notify');
+const sms = require('./sms');
 const { todayIST, propWhere, settleTenant, dueOf, tx, paise } = require('./util');
 
-// Creates this month's rent invoices. Safe to run any number of times:
-// (tenant, month, "rent") is unique in the database.
-async function generateRent(user) {
-  const today = todayIST();
+const STEP = { daily: 1, weekly: 7 };
+const iso = (d) => d.toISOString().slice(0, 10);
+
+function monthlyRow(a, today) {
   const period = today.slice(0, 7);
   const [y, m] = period.split('-').map(Number);
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const first = a.tenant.allocations.map((x) => iso(x.startsOn)).sort()[0];
+  const from = first.slice(0, 7) === period ? Number(first.slice(8)) : 1;
+  const amount = from > 1 ? Math.round((paise(a.rent) * (days - from + 1)) / days) / 100 : a.rent;
+  const due = String(Math.min(Math.max(5, from), days)).padStart(2, '0');
+  return [{ period, amount, description: from > 1 ? `Rent from day ${from} (pro-rated)` : 'Monthly rent', dueOn: new Date(`${period}-${due}`) }];
+}
+
+// Daily and weekly stays are billed in advance: one invoice per day or week that has begun.
+function shortStayRows(a, today) {
+  const rows = [];
+  const end = new Date(today);
+  for (let d = new Date(a.startsOn); d <= end && rows.length < 800; d = new Date(d.getTime() + STEP[a.cycle] * 86400000)) {
+    rows.push({ period: iso(d), amount: a.rent, description: a.cycle === 'daily' ? 'Daily rent' : 'Weekly rent', dueOn: d });
+  }
+  return rows;
+}
+
+// Creates whatever rent is due for one stay. (tenant, period, "rent") is unique, so it is safe to repeat.
+async function billStay(client, a, propertyId, today = todayIST()) {
+  const rows = a.cycle === 'monthly' ? monthlyRow(a, today) : shortStayRows(a, today);
+  if (!rows.length) return 0;
+  const base = { organizationId: a.organizationId, propertyId, tenantId: a.tenantId };
+  const { count } = await client.rentInvoice.createMany({ skipDuplicates: true, data: rows.map((r) => ({ ...base, ...r })) });
+  return count;
+}
+
+async function generateRent(user) {
+  const today = todayIST();
   const open = await db.allocation.findMany({
     where: {
       endedAt: null, startsOn: { lte: new Date(today) },
@@ -18,19 +47,15 @@ async function generateRent(user) {
     },
     include: { bed: { include: { room: true } }, tenant: { include: { allocations: { select: { startsOn: true } } } } },
   });
-  const data = open.map((a) => {
-    const first = a.tenant.allocations.map((x) => x.startsOn.toISOString().slice(0, 10)).sort()[0];
-    const from = first.slice(0, 7) === period ? Number(first.slice(8)) : 1;
-    const amount = from > 1 ? Math.round((paise(a.rent) * (days - from + 1)) / days) / 100 : a.rent;
-    const due = String(Math.min(Math.max(5, from), days)).padStart(2, '0');
-    return {
-      organizationId: a.organizationId, propertyId: a.bed.room.propertyId, tenantId: a.tenantId, period, amount,
-      description: from > 1 ? `Rent from day ${from} (pro-rated)` : 'Monthly rent', dueOn: new Date(`${period}-${due}`),
-    };
-  });
-  const { count } = await db.rentInvoice.createMany({ skipDuplicates: true, data });
-  for (const a of open) await tx((t) => settleTenant(t, a.tenantId));
-  return { created: count, period };
+  let created = 0;
+  for (const a of open) {
+    created += await tx(async (t) => {
+      const n = await billStay(t, a, a.bed.room.propertyId, today);
+      await settleTenant(t, a.tenantId);
+      return n;
+    });
+  }
+  return { created, period: today.slice(0, 7) };
 }
 
 async function addLateFees() {
@@ -44,7 +69,7 @@ async function addLateFees() {
     });
     const { count } = await db.rentInvoice.createMany({
       skipDuplicates: true,
-      data: overdue.filter((i) => dueOf(i) > 0).map((i) => ({
+      data: overdue.filter((i) => i.period.length === 7 && dueOf(i) > 0).map((i) => ({
         organizationId: i.organizationId, propertyId: p.id, tenantId: i.tenantId, period: i.period,
         ref: `late:${i.id}`, description: `Late fee for ${i.period}`, amount: p.lateFee, dueOn: today,
       })),
@@ -65,6 +90,9 @@ async function sendReminders() {
     const d = Math.round((i.dueOn - today) / 86400000);
     if (d === 3 || d === 0 || (d < 0 && d % 3 === 0)) {
       await notifyUsers({ id: i.tenant.userId }, d >= 0 ? 'Rent due' : 'Rent overdue', `₹${dueOf(i)} for ${i.period} ${d > 0 ? `is due in ${d} days` : d === 0 ? 'is due today' : `is ${-d} days overdue`}.`, { email: true });
+      if (sms.enabled('reminder')) {
+        await sms.send('reminder', i.tenant.phone, { amount: String(dueOf(i)), period: i.period }).catch((e) => console.error(e.message));
+      }
     }
   }
   const soon = await db.maintenance.findMany({ where: { status: 'scheduled', dueOn: new Date(today.getTime() + 5 * 86400000) } });
@@ -85,12 +113,16 @@ async function once(key, fn) {
 
 async function tick() {
   try {
-    await db.booking.updateMany({ where: { status: 'held', expiresAt: { lte: new Date() } }, data: { status: 'expired' } });
-    const today = todayIST();
-    await once(`rent:${today}`, () => generateRent());
-    await once(`late:${today}`, addLateFees);
-    await once(`reminders:${today}`, sendReminders);
-    await flushEmails();
+    // With several servers behind a load balancer, only the first one to claim this 5-minute slot does the work.
+    await once(`tick:${Math.floor(Date.now() / 300000)}`, async () => {
+      await db.booking.updateMany({ where: { status: 'held', expiresAt: { lte: new Date() } }, data: { status: 'expired' } });
+      const today = todayIST();
+      await once(`rent:${today}`, () => generateRent());
+      await once(`late:${today}`, addLateFees);
+      await once(`reminders:${today}`, sendReminders);
+      await flushEmails();
+      await db.jobRun.deleteMany({ where: { key: { startsWith: 'tick:' }, createdAt: { lt: new Date(Date.now() - 86400000) } } });
+    });
   } catch (e) { console.error('Scheduled job failed:', e); }
 }
 
@@ -99,4 +131,4 @@ function start() {
   setInterval(tick, 5 * 60 * 1000).unref();
 }
 
-module.exports = { generateRent, addLateFees, sendReminders, tick, start };
+module.exports = { generateRent, billStay, addLateFees, sendReminders, tick, start };

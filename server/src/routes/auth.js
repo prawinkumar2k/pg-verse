@@ -12,6 +12,21 @@ const { ApiError } = require('../util');
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 50, skip: () => process.env.NODE_ENV === 'test' });
 const newPassword = z.string().min(8, 'Password needs at least 8 characters');
 
+const newCodes = () => Array.from({ length: 10 }, () => crypto.randomBytes(5).toString('hex').replace(/^(.{5})/, '$1-'));
+const stored = (codes) => JSON.stringify(codes.map(hashToken));
+
+// Accepts an authenticator code, or one of the recovery codes. A recovery code works once.
+async function secondFactor(user, code) {
+  if (totp.verify(user.mfaSecret, code)) return true;
+  if (!user.recoveryCodes) return false;
+  const left = JSON.parse(user.recoveryCodes);
+  const h = hashToken(code.trim().toLowerCase());
+  if (!left.includes(h)) return false;
+  // Conditional on the old value, so the same code cannot be spent by two requests at once.
+  const { count } = await db.user.updateMany({ where: { id: user.id, recoveryCodes: user.recoveryCodes }, data: { recoveryCodes: JSON.stringify(left.filter((x) => x !== h)) } });
+  return count === 1;
+}
+
 async function failed(user) {
   const u = await db.user.update({ where: { id: user.id }, data: { failedLogins: { increment: 1 } } });
   if (u.failedLogins >= 5) {
@@ -27,7 +42,7 @@ router.post('/login', limiter, async (req, res) => {
   if (!(await verify(user.passwordHash, password))) { await failed(user); throw new ApiError(401, 'Wrong email or password'); }
   if (user.mfaEnabled) {
     if (!code) throw new ApiError(401, 'Enter the 6-digit code from your authenticator app', 'mfa');
-    if (!totp.verify(user.mfaSecret, code)) { await failed(user); throw new ApiError(401, 'That code is not right', 'mfa'); }
+    if (!(await secondFactor(user, code))) { await failed(user); throw new ApiError(401, 'That code is not right', 'mfa'); }
   }
   await db.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
   res.json(await startSession(res, user));
@@ -111,14 +126,24 @@ router.post('/mfa/setup', signedIn, async (req, res) => {
 router.post('/mfa/enable', limiter, signedIn, async (req, res) => {
   const { code } = z.object({ code: z.string() }).parse(req.body);
   if (!totp.verify(req.user.mfaSecret, code)) throw new ApiError(400, 'That code is not right');
-  const user = await db.user.update({ where: { id: req.user.id }, data: { mfaEnabled: true } });
-  res.json(publicUser(user));
+  const codes = newCodes();
+  const { count } = await db.user.updateMany({ where: { id: req.user.id, mfaEnabled: false }, data: { mfaEnabled: true, recoveryCodes: stored(codes) } });
+  if (!count) throw new ApiError(409, 'Two-step login is already on');
+  res.json({ ...publicUser({ ...req.user, mfaEnabled: true }), recoveryCodes: codes });
+});
+
+router.post('/mfa/recovery-codes', limiter, signedIn, async (req, res) => {
+  const { code } = z.object({ code: z.string() }).parse(req.body);
+  if (!req.user.mfaEnabled || !totp.verify(req.user.mfaSecret, code)) throw new ApiError(400, 'That code is not right');
+  const codes = newCodes();
+  await db.user.update({ where: { id: req.user.id }, data: { recoveryCodes: stored(codes) } });
+  res.json({ recoveryCodes: codes });
 });
 
 router.post('/mfa/disable', limiter, signedIn, async (req, res) => {
   const { code } = z.object({ code: z.string() }).parse(req.body);
-  if (!totp.verify(req.user.mfaSecret, code)) throw new ApiError(400, 'That code is not right');
-  const user = await db.user.update({ where: { id: req.user.id }, data: { mfaEnabled: false, mfaSecret: null } });
+  if (!(await secondFactor(req.user, code))) throw new ApiError(400, 'That code is not right');
+  const user = await db.user.update({ where: { id: req.user.id }, data: { mfaEnabled: false, mfaSecret: null, recoveryCodes: null } });
   res.json(publicUser(user));
 });
 

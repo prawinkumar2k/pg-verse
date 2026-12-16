@@ -4,6 +4,7 @@ const { z } = require('zod');
 const { db } = require('../db');
 const { lapsed } = require('../auth');
 const { notifyUsers, staffOf } = require('../notify');
+const otp = require('../otp');
 const { ApiError, id, todayIST } = require('../util');
 
 const limiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 15, skip: () => process.env.NODE_ENV === 'test' });
@@ -54,13 +55,20 @@ router.post('/properties/:id/enquiries', limiter, async (req, res) => {
   res.status(201).json({ ok: true });
 });
 
+router.post('/otp', limiter, async (req, res) => {
+  const b = z.object({ phone }).parse(req.body);
+  res.json(await otp.request(b.phone));
+});
+
 router.post('/properties/:id/bookings', limiter, async (req, res) => {
   const b = z.object({
     bedId: z.number().int(), name: z.string().trim().min(2, 'Enter your name').max(100), phone,
+    code: z.string({ error: 'Enter the code sent to your mobile' }).regex(/^\d{6}$/, 'Enter the 6-digit code'),
     startsOn: z.string().date('Pick a move-in date').refine((d) => d >= todayIST(), 'Move-in date cannot be in the past'),
   }).parse(req.body);
   const p = await listed(id(req.params.id));
   if (!p.rooms.some((r) => r.beds.some((x) => x.id === b.bedId))) throw new ApiError(409, 'This bed is no longer available');
+  await otp.verify(b.phone, b.code);
   if (await db.booking.count({ where: { phone: b.phone, status: 'held', expiresAt: { gt: new Date() } } })) throw new ApiError(409, 'This mobile number already has a bed on hold');
   try {
     await db.$transaction(async (t) => {

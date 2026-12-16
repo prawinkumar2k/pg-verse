@@ -3,6 +3,8 @@ process.env.DATABASE_URL = 'mysql://root@127.0.0.1:3307/pgverse_test';
 process.env.JWT_SECRET = 'test-secret';
 process.env.FILE_KEY = 'ab'.repeat(32);
 process.env.SMTP_URL = '';
+process.env.MSG91_AUTH_KEY = '';
+process.env.S3_BUCKET = '';
 require('child_process').execSync('npx prisma migrate deploy', { cwd: __dirname + '/..', env: process.env, stdio: 'ignore' });
 const fs = require('fs');
 const path = require('path');
@@ -37,7 +39,7 @@ const proof = (utr, amount = 5000, body = png, purpose = 'rent') => api().post('
 const due = async () => (await get('t', '/tenant/home')).body.due;
 
 beforeAll(async () => {
-  for (const m of ['message', 'receipt', 'paymentProof', 'creditNote', 'rentInvoice', 'depositEntry', 'refund', 'booking', 'enquiry', 'tenantDocument', 'tenantRequest', 'complaint', 'announcement', 'maintenance', 'utility', 'menu', 'mealSkip', 'laundry', 'inventory', 'amenity', 'visitor', 'expense', 'attendance', 'payroll', 'notification', 'emailOutbox', 'jobRun', 'supportTicket', 'platformInvoice', 'platformCost', 'passwordReset', 'allocation', 'tenant', 'bed', 'room', 'memberProperty', 'property', 'loginSession', 'user', 'organization', 'auditLog', 'lead']) await db[m].deleteMany();
+  for (const m of ['otp', 'message', 'receipt', 'paymentProof', 'creditNote', 'rentInvoice', 'depositEntry', 'refund', 'booking', 'enquiry', 'tenantDocument', 'tenantRequest', 'complaint', 'announcement', 'maintenance', 'utility', 'menu', 'mealSkip', 'laundry', 'inventory', 'amenity', 'visitor', 'expense', 'attendance', 'payroll', 'notification', 'emailOutbox', 'jobRun', 'supportTicket', 'platformInvoice', 'platformCost', 'passwordReset', 'allocation', 'tenant', 'bed', 'room', 'memberProperty', 'property', 'loginSession', 'user', 'organization', 'auditLog', 'lead']) await db[m].deleteMany();
   const passwordHash = await hash('password123');
   for (const k of ['a', 'b']) {
     const org = await db.organization.create({ data: { name: k, status: 'active' } });
@@ -313,14 +315,20 @@ describe('wifi, warden logins and messages', () => {
 });
 
 describe('public booking', () => {
-  const book = (bedId, phone) => api().post(`/api/v1/public/properties/${propA.id}/bookings`).send({ bedId, name: 'Visitor', phone, startsOn: '2099-01-01' });
+  const codeFor = async (phone) => {
+    await db.otp.deleteMany({ where: { phone } });
+    return (await api().post('/api/v1/public/otp').send({ phone })).body.devCode;
+  };
+  const hold = (bedId, phone, code) => api().post(`/api/v1/public/properties/${propA.id}/bookings`).send({ bedId, name: 'Visitor', phone, code, startsOn: '2099-01-01' });
+  const book = async (bedId, phone) => hold(bedId, phone, await codeFor(phone));
   test('an unlisted PG is invisible', async () => {
     expect((await api().get(`/api/v1/public/properties/${propA.id}`)).status).toBe(404);
     await patch('a', `/owner/properties/${propA.id}`, { listed: true });
     expect((await api().get('/api/v1/public/properties?q=Erode')).body).toHaveLength(1);
   });
   test('two online bookings for one bed at once: one hold', async () => {
-    const r = await Promise.all([book(beds[4].id, '9000000001'), book(beds[4].id, '9000000002')]);
+    const codes = [await codeFor('9000000001'), await codeFor('9000000002')];
+    const r = await Promise.all([hold(beds[4].id, '9000000001', codes[0]), hold(beds[4].id, '9000000002', codes[1])]);
     expect(r.map((x) => x.status).sort()).toEqual([201, 409]);
   });
   test('a held bed cannot be given to a walk-in', async () => {
@@ -332,6 +340,133 @@ describe('public booking', () => {
   });
 });
 
+describe('mobile verification', () => {
+  const otp = require('../src/otp');
+  test('a bed cannot be held without a code', async () => {
+    const r = await api().post(`/api/v1/public/properties/${propA.id}/bookings`).send({ name: 'Visitor', phone: '9000000009', startsOn: '2099-01-01', bedId: 1 });
+    expect(r.status).toBe(400);
+  });
+  test('five wrong guesses kill the code, even if the sixth is right', async () => {
+    const { devCode } = await otp.request('9000000009');
+    const wrong = devCode === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) await expect(otp.verify('9000000009', wrong)).rejects.toThrow('not right');
+    await expect(otp.verify('9000000009', devCode)).rejects.toThrow('expired');
+  });
+  test('a code works once, and codes cannot be requested back to back', async () => {
+    const { devCode } = await otp.request('9000000010');
+    await expect(otp.request('9000000010')).rejects.toThrow('just sent');
+    await otp.verify('9000000010', devCode);
+    await expect(otp.verify('9000000010', devCode)).rejects.toThrow('expired');
+  });
+  test('in production without an SMS provider, no code is ever handed out', async () => {
+    process.env.NODE_ENV = 'production';
+    try { await expect(otp.request('9000000011')).rejects.toThrow('not available'); }
+    finally { process.env.NODE_ENV = 'test'; }
+  });
+});
+
+describe('rooms, room changes, short stays, wifi timing', () => {
+  let room, mover;
+  const ago = (n) => new Date(Date.parse(require('../src/util').todayIST()) - n * 86400000).toISOString().slice(0, 10);
+  beforeAll(async () => {
+    expect((await post('a', '/ops/staff', { name: 'Mgr', email: 'm@t.co', password: 'temporary1', role: 'manager', propertyIds: [propA.id] })).status).toBe(201);
+    T.m = await firstLogin('m@t.co');
+    T.w = await login('w@t.co');
+  });
+  test('owner adds a room; the same number twice is refused; another owner cannot', async () => {
+    const body = { number: '901', floor: 9, rent: 6000, deposit: 12000, beds: 2 };
+    expect((await post('a', `/owner/properties/${propA.id}/rooms`, body)).status).toBe(201);
+    expect((await post('a', `/owner/properties/${propA.id}/rooms`, body)).status).toBe(409);
+    expect((await post('b', `/owner/properties/${propA.id}/rooms`, body)).status).toBe(404);
+    room = await db.room.findFirst({ where: { number: '901' }, include: { beds: { orderBy: { label: 'asc' } } } });
+    expect(room.beds.map((x) => x.label)).toEqual(['A', 'B']);
+  });
+  test('a bed can be added, and removed only while it has no history', async () => {
+    expect((await post('a', `/owner/rooms/${room.id}/beds`)).status).toBe(201);
+    const c = await db.bed.findFirst({ where: { roomId: room.id, label: 'C' } });
+    expect((await api().delete(`/api/v1/owner/beds/${c.id}`).set(as('b'))).status).toBe(404);
+    expect((await api().delete(`/api/v1/owner/beds/${c.id}`).set(as('a'))).status).toBe(200);
+    expect((await api().delete(`/api/v1/owner/beds/${beds[0].id}`).set(as('a'))).status).toBe(409);
+  });
+  test('a rent change reaches current tenants only when asked for', async () => {
+    mover = (await checkin(room.beds[0].id, 20)).body.id;
+    const rent = async () => Number((await db.allocation.findFirst({ where: { tenantId: mover, endedAt: null } })).rent);
+    expect((await patch('a', `/owner/rooms/${room.id}`, { rent: 6500, deposit: 12000 })).status).toBe(200);
+    expect(await rent()).toBe(6000);
+    expect((await patch('a', `/owner/rooms/${room.id}`, { rent: 7000, deposit: 12000, applyToTenants: true })).status).toBe(200);
+    expect(await rent()).toBe(7000);
+  });
+  test('approving a room change moves the tenant; a taken bed leaves the request pending', async () => {
+    const t = await firstLogin('t20@t.co');
+    expect((await api().post('/api/v1/tenant/requests').set({ Authorization: `Bearer ${t}` }).send({ kind: 'Room change', detail: 'Want bed B' })).status).toBe(201);
+    const r = await db.tenantRequest.findFirst({ where: { tenantId: mover } });
+    expect((await patch('w', `/ops/requests/${r.id}`, { status: 'approved', bedId: room.beds[1].id })).status).toBe(403);
+    expect((await patch('m', `/ops/requests/${r.id}`, { status: 'approved' })).status).toBe(400);
+    const taken = (await db.allocation.findFirst({ where: { endedAt: null, tenantId: { not: mover }, bed: { room: { propertyId: propA.id } } } })).bedId;
+    expect((await patch('m', `/ops/requests/${r.id}`, { status: 'approved', bedId: taken })).status).toBe(409);
+    expect((await db.tenantRequest.findUnique({ where: { id: r.id } })).status).toBe('pending');
+    expect((await patch('m', `/ops/requests/${r.id}`, { status: 'approved', bedId: room.beds[1].id })).status).toBe(200);
+    expect((await db.allocation.findFirst({ where: { tenantId: mover, endedAt: null } })).bedId).toBe(room.beds[1].id);
+  });
+  test('daily and weekly stays are billed per day and per week, once', async () => {
+    const stay = (n, bedId, cycle, rent, startsOn) => post('a', '/owner/checkins', { bedId, name: `Short ${n}`, email: `s${n}@t.co`, phone: '9876543210', password: 'temporary1', startsOn, cycle, rent });
+    expect((await stay(0, room.beds[0].id, 'daily', undefined, ago(2))).status).toBe(400);
+    const d = await stay(1, room.beds[0].id, 'daily', 400, ago(2));
+    expect(d.status).toBe(201);
+    const bills = (id) => db.rentInvoice.findMany({ where: { tenantId: id }, orderBy: { period: 'asc' } });
+    expect((await bills(d.body.id)).map((i) => [i.period, Number(i.amount)])).toEqual([[ago(2), 400], [ago(1), 400], [ago(0), 400]]);
+    await jobs.generateRent();
+    expect(await bills(d.body.id)).toHaveLength(3);
+    await post('a', `/owner/rooms/${room.id}/beds`);
+    const free = await db.bed.findFirst({ where: { roomId: room.id, label: 'C' } });
+    const w = await stay(2, free.id, 'weekly', 2500, ago(8));
+    expect((await bills(w.body.id)).map((i) => i.period)).toEqual([ago(8), ago(1)]);
+  });
+  test('wifi stays open while a new bill is not yet due, and closes once it is overdue', async () => {
+    await db.property.update({ where: { id: propA.id }, data: { wifiName: 'GreenNest', wifiPassword: 's3cret-pass' } });
+    await db.rentInvoice.deleteMany({ where: { tenantId: mover } });
+    const t = await login('t20@t.co');
+    const wifi = async () => (await api().get('/api/v1/tenant/home').set({ Authorization: `Bearer ${t}` })).body.wifi;
+    const base = { organizationId: propA.organizationId, propertyId: propA.id, tenantId: mover, amount: 100 };
+    await db.rentInvoice.create({ data: { ...base, period: '2020-01', paid: 100, dueOn: new Date('2020-01-05') } });
+    const next = await db.rentInvoice.create({ data: { ...base, period: '2020-02', dueOn: new Date('2099-01-05') } });
+    expect((await wifi()).locked).toBe(false);
+    await db.rentInvoice.update({ where: { id: next.id }, data: { dueOn: new Date('2020-02-05') } });
+    expect(await wifi()).toEqual({ name: 'GreenNest', locked: true });
+  });
+});
+
+describe('S3 storage', () => {
+  test('uploads go to the bucket encrypted and come back intact', async () => {
+    const objects = new Map();
+    const server = require('http').createServer((req, res) => {
+      const k = new URL(req.url, 'http://x').pathname;
+      const chunks = [];
+      req.on('data', (c) => chunks.push(c)).on('end', () => {
+        if (req.method === 'PUT') { objects.set(k, Buffer.concat(chunks)); return res.end(); }
+        if (req.method === 'DELETE') { objects.delete(k); res.statusCode = 204; return res.end(); }
+        if (objects.has(k)) return res.end(objects.get(k));
+        res.writeHead(404, { 'Content-Type': 'application/xml' }).end('<Error><Code>NoSuchKey</Code></Error>');
+      });
+    });
+    await new Promise((r) => server.listen(0, r));
+    Object.assign(process.env, { S3_BUCKET: 'pg-test', S3_ENDPOINT: `http://127.0.0.1:${server.address().port}`, AWS_ACCESS_KEY_ID: 'test', AWS_SECRET_ACCESS_KEY: 'test' });
+    try {
+      const { file } = await files.save({ buffer: png });
+      const stored = objects.get(`/pg-test/${file}`);
+      expect(stored.subarray(0, 4).toString()).toBe('PGV1');
+      expect(fs.existsSync(path.join(files.dir, file))).toBe(false);
+      expect(Buffer.compare(await files.read(file), png)).toBe(0);
+      await files.remove(file);
+      expect(objects.size).toBe(0);
+      await expect(files.read(file)).rejects.toThrow('No file is attached');
+    } finally {
+      process.env.S3_BUCKET = '';
+      server.close();
+    }
+  });
+});
+
 describe('security', () => {
   test('two-step login', async () => {
     const { body } = await post('b', '/auth/mfa/setup');
@@ -340,6 +475,16 @@ describe('security', () => {
     expect([no.status, no.body.code]).toEqual([401, 'mfa']);
     const yes = await api().post('/api/v1/auth/login').send({ email: 'b@t.co', password: 'password123', code: totp.code(body.secret) });
     expect(yes.status).toBe(200);
+  });
+  test('a recovery code logs in once when the phone is lost', async () => {
+    const secret = (await db.user.findUnique({ where: { email: 'b@t.co' } })).mfaSecret;
+    const fresh = await post('b', '/auth/mfa/recovery-codes', { code: totp.code(secret) });
+    expect(fresh.body.recoveryCodes).toHaveLength(10);
+    const code = fresh.body.recoveryCodes[0];
+    const go = () => api().post('/api/v1/auth/login').send({ email: 'b@t.co', password: 'password123', code });
+    expect((await go()).status).toBe(200);
+    expect((await go()).status).toBe(401);
+    expect((await db.user.findUnique({ where: { email: 'b@t.co' } })).recoveryCodes).not.toContain(code);
   });
   test('TOTP matches the RFC 6238 test vector', () => {
     expect(totp.code('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 1)).toBe('287082');
