@@ -1,0 +1,39 @@
+{
+  "name": "pgverse-desktop",
+  "productName": "PGVERSE",
+  "version": "1.0.0",
+  "description": "PGVERSE - PG & hostel management",
+  "author": "Deal Post Private Limited",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "node build.js"
+  },
+  "build": {
+    "appId": "com.dealpost.pgverse",
+    "productName": "PGVERSE",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "offline.html",
+      "config.json",
+      "build/icon.png"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "artifactName": "PGVERSE-Setup.exe"
+    },
+    "publish": null
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

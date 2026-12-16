@@ -4,6 +4,7 @@ import { Bell, Building2, CheckCircle2, LogOut, Settings, X, XCircle } from 'luc
 import { api } from './api';
 import { AccountSettings } from './pages/Account';
 import { NotificationPrompt } from './components/AppNotifications';
+import { DesktopNotifications } from './components/DesktopNotifications';
 
 export const inr = (n) => '₹' + Number(n).toLocaleString('en-IN');
 export const day = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -206,6 +207,7 @@ export function Shell({ user, onLogout, tabs, tab, setTab, children }) {
       </Modal>
       <main className="min-w-0 flex-1 p-4 pb-28 md:p-8">
         <NotificationPrompt />
+        <DesktopNotifications />
         <AnimatePresence mode="wait">
           <motion.div key={tab} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22 }}>
             {children}

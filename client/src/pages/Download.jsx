@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import { Apple, ArrowLeft, Bell, CheckCircle2, Download as DownloadIcon, Monitor, Smartphone } from 'lucide-react';
 import { Button, Card, Logo } from '../ui';
@@ -12,6 +12,16 @@ const guides = [
 
 export default function Download() {
   const ready = useSyncExternalStore(onInstallChange, canInstall);
+  const [file, setFile] = useState(null);
+  useEffect(() => {
+    if (isInstalled()) return;
+    const f = /Windows/i.test(navigator.userAgent) ? { href: '/downloads/PGVERSE-Setup.exe', label: 'Download for Windows (.exe)', Icon: Monitor }
+      : /Android/i.test(navigator.userAgent) ? { href: '/downloads/PGVERSE.apk', label: 'Download for Android (.apk)', Icon: Smartphone } : null;
+    if (!f) return;
+    // Shown only if that file has actually been built and put on the server.
+    fetch(f.href, { method: 'HEAD' })
+      .then((r) => { if (r.ok && !(r.headers.get('content-type') || '').includes('html')) setFile(f); }, () => {});
+  }, []);
   return (
     <div className="mx-auto min-h-screen max-w-5xl p-6">
       <header className="flex items-center justify-between">
@@ -29,6 +39,11 @@ export default function Download() {
             <Button className="px-7 py-3 text-base" onClick={install}><DownloadIcon size={20} />Install app</Button>
           ) : (
             <p className="rounded-2xl bg-lime-300/20 px-5 py-3 text-sm text-lime-800">Follow the steps for your device below. If you already installed it, open it from your home screen.</p>
+          )}
+          {file && (
+            <a href={file.href} download className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium transition hover:border-lime-600">
+              <file.Icon size={18} />{file.label}
+            </a>
           )}
           <p className="flex items-center gap-2 text-xs text-slate-500"><Bell size={14} />Rent reminders, payment approvals and messages arrive as notifications</p>
         </div>

@@ -92,6 +92,19 @@ Then put `deploy/nginx.conf` in front of it and enable HTTPS. In production, own
 
 The Docker files have not been run yet; test them on the server before launch.
 
+## Desktop and Android apps
+
+Both are shells around the website, so a change to the website reaches them without a new build. Build them again only when the address changes. The files go to `downloads/`, and `/download` shows a button for whichever exists.
+
+```sh
+cd desktop && npm install && npm run build -- https://pg.yourdomain.com   # downloads/PGVERSE-Setup.exe
+cd mobile  && npm install && npm run build -- https://pg.yourdomain.com   # downloads/PGVERSE.apk (needs JDK 21 and Android SDK 35)
+```
+
+- Without an address they point at http://localhost:5173, for trying on this computer (for the phone over USB: `adb reverse tcp:5173 tcp:5173`)
+- Windows (Electron): stays in the system tray and shows notifications from there. The installer is not code-signed, so Windows shows a SmartScreen warning
+- Android (Capacitor): shows notifications while the app is running. Notifications with the app fully closed need Firebase Cloud Messaging. The APK is a debug build; make a signed release build before giving it to customers
+
 ## Backups
 
 A backup is taken automatically once a day and the last 14 are kept: by the app itself in development (`backups/auto-*`, while it is running), and by the `backup` service in Docker (`deploy/backup.sh`). These are on the same machine as the data, so copy them somewhere else too.

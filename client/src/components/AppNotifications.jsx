@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BellRing, X } from 'lucide-react';
 import { api } from '../api';
 import { Button, useToast } from '../ui';
-import { enablePush, isIOS, isInstalled, supported } from '../push';
+import { enablePush, isAndroidApp, isIOS, isInstalled, supported } from '../push';
 
 function useEnable() {
   const toast = useToast();
@@ -43,7 +43,9 @@ export function NotificationSettings() {
   return (
     <div>
       <h4 className="text-sm font-medium">App notifications</h4>
-      {permission === 'unsupported' ? (
+      {window.pgverseDesktop || isAndroidApp ? (
+        <p className="mt-2 text-xs text-slate-600">{isAndroidApp ? 'You get notifications while PGVERSE is running on this phone. Allow them when Android asks.' : 'Notifications are on. Keep PGVERSE running in the system tray to receive them.'}</p>
+      ) : permission === 'unsupported' ? (
         <p className="mt-2 text-xs text-slate-600">{isIOS && !isInstalled() ? 'On iPhone, first add PGVERSE to your home screen (see the Download page), then open it from there.' : 'This browser cannot show app notifications.'}</p>
       ) : permission === 'denied' ? (
         <p className="mt-2 text-xs text-slate-600">Notifications are blocked. Allow them for this site in your browser settings.</p>

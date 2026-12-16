@@ -28,6 +28,9 @@ app.use('/api/v1/admin', require('./routes/admin'));
 app.use('/api/v1/dealpost', require('./routes/dealpost'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
+// The Windows installer, once it has been built into downloads/.
+app.use('/downloads', express.static(path.resolve(__dirname, '../../downloads'), { index: false }), (req, res) => res.status(404).json({ error: 'Not found' }));
+
 // In production the API also serves the built React app.
 const dist = path.resolve(__dirname, '../../client/dist');
 if (process.env.NODE_ENV === 'production' && fs.existsSync(dist)) {

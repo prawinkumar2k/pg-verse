@@ -1,8 +1,9 @@
 import { api } from './api';
 
-export const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+export const isAndroidApp = !!window.Capacitor?.isNativePlatform?.();
+export const supported = !window.pgverseDesktop && !isAndroidApp && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 export const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-export const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+export const isInstalled = () => !!window.pgverseDesktop || isAndroidApp || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
