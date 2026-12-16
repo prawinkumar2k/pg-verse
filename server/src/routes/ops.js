@@ -244,15 +244,15 @@ router.post('/staff', owner, async (req, res) => {
   res.status(201).json({ id: u.id });
 });
 router.post('/staff/:id/password', owner, async (req, res) => {
-  const { password } = z.object({ password: z.string().min(8, 'Password needs at least 8 characters') }).parse(req.body);
+  const { password, resetTwoStep } = z.object({ password: z.string().min(8, 'Password needs at least 8 characters'), resetTwoStep: z.boolean().default(false) }).parse(req.body);
   const u = await db.user.findFirst({ where: { id: id(req.params.id), organizationId: req.user.organizationId, role: { notIn: ['owner', 'tenant', 'guardian'] } } });
   if (!u) throw new ApiError(404, 'Staff member not found');
   await db.$transaction([
-    db.user.update({ where: { id: u.id }, data: { passwordHash: await hash(password), mustChangePassword: true, tokenVersion: { increment: 1 }, failedLogins: 0, lockedUntil: null } }),
+    db.user.update({ where: { id: u.id }, data: { passwordHash: await hash(password), mustChangePassword: true, tokenVersion: { increment: 1 }, failedLogins: 0, lockedUntil: null, ...(resetTwoStep && { mfaEnabled: false, mfaSecret: null, recoveryCodes: null }) } }),
     db.loginSession.deleteMany({ where: { userId: u.id } }),
     db.pushSubscription.deleteMany({ where: { userId: u.id } }),
   ]);
-  await audit(db, req.user, 'staff.password_reset', u.name);
+  await audit(db, req.user, resetTwoStep ? 'staff.password_and_2fa_reset' : 'staff.password_reset', u.name);
   res.json({ ok: true });
 });
 router.patch('/staff/:id', owner, async (req, res) => {

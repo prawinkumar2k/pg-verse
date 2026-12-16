@@ -40,6 +40,7 @@ app.use((err, req, res, next) => {
   if (err instanceof MulterError) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? 'File must be under 5 MB' : 'Upload failed' });
   if (err instanceof ApiError) return res.status(err.status).json({ error: err.message, code: err.code });
   console.error(err);
+  if (!err.status || err.status >= 500) require('./alerts').alertAdmins(`${req.method} ${req.baseUrl}${req.route?.path || ''}`, err);
   res.status(500).json({ error: 'Something went wrong on the server' });
 });
 module.exports = app;

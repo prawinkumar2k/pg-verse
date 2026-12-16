@@ -408,7 +408,7 @@ function Staff() {
   const bind = (k) => ({ value: form[k] ?? '', onChange: (e) => setForm({ ...form, [k]: e.target.value }) });
   async function resetPassword(e) {
     e.preventDefault();
-    try { await api(`/ops/staff/${reset.id}/password`, { body: { password: reset.password } }); toast(`Done. Tell ${reset.name} the temporary password`); setReset(null); }
+    try { await api(`/ops/staff/${reset.id}/password`, { body: { password: reset.password, resetTwoStep: !!reset.resetTwoStep } }); toast(`Done. Tell ${reset.name} the temporary password`); setReset(null); }
     catch (err) { toast(err.message, false); }
   }
   async function save(e) {
@@ -448,6 +448,10 @@ function Staff() {
           <form onSubmit={resetPassword} className="space-y-3">
             <p className="text-xs text-slate-600">They log in with this temporary password, then choose their own. They are signed out everywhere now.</p>
             <Field label="Temporary password (8+ characters)" minLength={8} value={reset.password} onChange={(e) => setReset({ ...reset, password: e.target.value })} required />
+            <label className="flex items-start gap-2 text-xs text-slate-700">
+              <input type="checkbox" className="mt-0.5 accent-lime-600" checked={!!reset.resetTwoStep} onChange={(e) => setReset({ ...reset, resetTwoStep: e.target.checked })} />
+              They also lost their phone and recovery codes: turn off two-step login
+            </label>
             <Button className="w-full">Reset login</Button>
           </form>
         )}

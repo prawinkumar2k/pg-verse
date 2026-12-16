@@ -1,4 +1,9 @@
+const path = require('path');
+const fs = require('fs');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
 const { db } = require('./db');
+const { alertAdmins } = require('./alerts');
 const { notifyUsers, staffOf, flushEmails } = require('./notify');
 const { todayIST, propWhere, settleTenant, dueOf, tx, paise } = require('./util');
 
@@ -101,6 +106,12 @@ async function sendReminders() {
   }
 }
 
+// On a laptop or plain server, one backup a day into backups/. In Docker the "backup" service does this.
+async function dailyBackup() {
+  if (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'test') return;
+  await promisify(execFile)(process.execPath, [path.resolve(__dirname, '../../scripts/backup.js'), '--auto']);
+}
+
 // Runs a job once per key, even with several server processes: the JobRun primary key is the lock.
 async function once(key, fn) {
   try { await db.jobRun.create({ data: { key } }); } catch (e) { if (e.code === 'P2002') return; throw e; }
@@ -116,10 +127,11 @@ async function tick() {
       await once(`rent:${today}`, () => generateRent());
       await once(`late:${today}`, addLateFees);
       await once(`reminders:${today}`, sendReminders);
+      await once(`backup:${today}`, dailyBackup).catch((e) => { console.error('Daily backup failed:', e.message); alertAdmins('daily backup', e); });
       await flushEmails();
       await db.jobRun.deleteMany({ where: { key: { startsWith: 'tick:' }, createdAt: { lt: new Date(Date.now() - 86400000) } } });
     });
-  } catch (e) { console.error('Scheduled job failed:', e); }
+  } catch (e) { console.error('Scheduled job failed:', e); alertAdmins('scheduled jobs', e); }
 }
 
 function start() {

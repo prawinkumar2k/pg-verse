@@ -33,9 +33,22 @@ async function register() {
   if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications are blocked. Allow them for this site in your browser settings');
   const reg = await navigator.serviceWorker.ready;
   const { key } = await api('/auth/push/key');
-  const sub = (await reg.pushManager.getSubscription())
-    || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) }));
-  await api('/auth/push/subscribe', { body: sub.toJSON() });
+  await retry(async () => {
+    const sub = (await reg.pushManager.getSubscription())
+      || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(key) }));
+    await api('/auth/push/subscribe', { body: sub.toJSON() });
+  });
+}
+
+// The first registration on a device often fails while the browser is still connecting to its push service.
+async function retry(fn) {
+  for (const delay of [1500, 4000, 9000]) {
+    try { return await fn(); } catch (e) {
+      if (e.status >= 400 && e.status < 500) throw e;
+      await new Promise((r) => setTimeout(r, delay));
+    }
+  }
+  return fn();
 }
 
 // On logout, so the next person to use this phone does not see this account's notifications.

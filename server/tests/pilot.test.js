@@ -576,3 +576,51 @@ describe('locked-out logins', () => {
     expect((await login('reset-owner@t.co', 'temporary99')).body.user.mustChangePassword).toBe(true);
   });
 });
+
+describe('two-step reset and error alerts', () => {
+  const { hash } = require('@node-rs/argon2');
+  let org, staff, ownerToken, adminToken;
+  const login = (email, password) => api().post('/api/v1/auth/login').send({ email, password });
+  const call = (token, path, body) => api().post('/api/v1' + path).set('Authorization', 'Bearer ' + token).send(body);
+  const locked = { mfaEnabled: true, mfaSecret: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', recoveryCodes: '[]' };
+  beforeAll(async () => {
+    const passwordHash = await hash('password123');
+    const user = (email, role, organizationId) => db.user.create({ data: { email, name: email, role, organizationId, passwordHash } });
+    org = await db.organization.create({ data: { name: 'MFA PG', status: 'active' } });
+    await user('mfa-owner@t.co', 'owner', org.id);
+    staff = await user('mfa-warden@t.co', 'warden', org.id);
+    await user('mfa-admin@t.co', 'super_admin', null);
+    ownerToken = (await login('mfa-owner@t.co', 'password123')).body.accessToken;
+    adminToken = (await login('mfa-admin@t.co', 'password123')).body.accessToken;
+  });
+  test('a password reset alone leaves two-step login on', async () => {
+    await db.user.update({ where: { id: staff.id }, data: locked });
+    expect((await call(ownerToken, '/ops/staff/' + staff.id + '/password', { password: 'temporary99' })).status).toBe(200);
+    expect((await login('mfa-warden@t.co', 'temporary99')).body.code).toBe('mfa');
+  });
+  test('the owner can turn it off for staff who lost their phone', async () => {
+    expect((await call(ownerToken, '/ops/staff/' + staff.id + '/password', { password: 'temporary99', resetTwoStep: true })).status).toBe(200);
+    expect((await login('mfa-warden@t.co', 'temporary99')).status).toBe(200);
+  });
+  test('the platform admin can turn it off for a locked-out owner', async () => {
+    await db.user.update({ where: { email: 'mfa-owner@t.co' }, data: locked });
+    expect((await call(adminToken, '/admin/orgs/' + org.id + '/password', { email: 'mfa-owner@t.co', password: 'temporary99', resetTwoStep: true })).status).toBe(200);
+    expect((await login('mfa-owner@t.co', 'temporary99')).status).toBe(200);
+  });
+  test('a server error alerts super admins once, without the error message', async () => {
+    const alerts = require('../src/alerts');
+    const title = 'PGVERSE: something broke';
+    await db.notification.deleteMany({ where: { title } });
+    alerts.reset();
+    alerts.alertAdmins('GET /api/v1/thing', new TypeError('tenant phone 9876543210'));
+    alerts.alertAdmins('GET /api/v1/thing', new TypeError('again'));
+    const admins = await db.user.count({ where: { role: 'super_admin', active: true } });
+    let rows = [];
+    for (let i = 0; i < 40 && rows.length < admins; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      rows = await db.notification.findMany({ where: { title } });
+    }
+    expect(rows).toHaveLength(admins);
+    expect(rows[0].body).toBe('GET /api/v1/thing · TypeError. Check the server log.');
+  });
+});

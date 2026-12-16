@@ -61,8 +61,8 @@ export default function Landing({ user }) {
           </motion.p>
           <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9 }} className="mt-8 flex flex-wrap gap-3">
             <Link to="/download" className="inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white px-6 py-3 font-medium text-slate-900 transition hover:border-lime-600"><Download size={18} />Download app</Link>
-            <Link to={user ? '/app' : '/login'} className="group inline-flex items-center gap-2 rounded-2xl bg-lime-300 px-6 py-3 font-medium text-slate-950 transition hover:bg-lime-400">
-              {user ? 'Open dashboard' : 'Try the demo'}<ArrowRight size={18} className="transition-transform group-hover:translate-x-1" />
+            <Link to={user ? '/app' : import.meta.env.DEV ? '/login' : '/signup'} className="group inline-flex items-center gap-2 rounded-2xl bg-lime-300 px-6 py-3 font-medium text-slate-950 transition hover:bg-lime-400">
+              {user ? 'Open dashboard' : import.meta.env.DEV ? 'Try the demo' : 'List your PG'}<ArrowRight size={18} className="transition-transform group-hover:translate-x-1" />
             </Link>
           </motion.div>
         </div>

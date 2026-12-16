@@ -11,7 +11,7 @@ export default function Admin({ user, onLogout }) {
   const [reset, setReset] = useState(null);
   async function resetPassword(e) {
     e.preventDefault();
-    try { await api(`/admin/orgs/${reset.id}/password`, { body: { email: reset.email, password: reset.password } }); toast('Done. Tell the owner the temporary password'); setReset(null); }
+    try { await api(`/admin/orgs/${reset.id}/password`, { body: { email: reset.email, password: reset.password, resetTwoStep: !!reset.resetTwoStep } }); toast('Done. Tell the owner the temporary password'); setReset(null); }
     catch (err) { toast(err.message, false); }
   }
   const isSuper = user.role === 'super_admin';
@@ -95,6 +95,10 @@ export default function Admin({ user, onLogout }) {
             <p className="text-xs text-slate-600">Only do this after you have confirmed you are talking to the owner. They are signed out everywhere and choose their own password at next login.</p>
             <Field label="Owner's login email" type="email" value={reset.email} onChange={(e) => setReset({ ...reset, email: e.target.value })} required />
             <Field label="Temporary password (8+ characters)" minLength={8} value={reset.password} onChange={(e) => setReset({ ...reset, password: e.target.value })} required />
+            <label className="flex items-start gap-2 text-xs text-slate-700">
+              <input type="checkbox" className="mt-0.5 accent-lime-600" checked={!!reset.resetTwoStep} onChange={(e) => setReset({ ...reset, resetTwoStep: e.target.checked })} />
+              The owner also lost their phone and recovery codes: turn off two-step login
+            </label>
             <Button className="w-full">Reset login</Button>
           </form>
         )}

@@ -94,6 +94,14 @@ The Docker files have not been run yet; test them on the server before launch.
 
 ## Backups
 
+A backup is taken automatically once a day and the last 14 are kept: by the app itself in development (`backups/auto-*`, while it is running), and by the `backup` service in Docker (`deploy/backup.sh`). These are on the same machine as the data, so copy them somewhere else too.
+
+## Monitoring
+
+When a request fails with a server error, a scheduled job fails, or the daily backup fails, super admins get an app notification (and an email if SMTP is set), at most once every 15 minutes. A server that is completely down cannot report itself: point an uptime monitor such as UptimeRobot at `https://<your domain>/api/health`.
+
+## Manual backup
+
 `npm run backup` saves the database and the uploaded files on disk to `backups/<time>/`. Files stored in S3 are not included; use bucket versioning for those. Restore with `mysql <database> < database.sql` and copy `uploads` back to `server/uploads`.
 
 `FILE_KEY` in `server/.env` decrypts uploaded screenshots and ID proofs. It is not in the backup. Keep a copy elsewhere: without it those files cannot be opened.
