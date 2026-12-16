@@ -1,6 +1,6 @@
 const router = require('express').Router();
 const crypto = require('crypto');
-const ExcelJS = require('exceljs');
+const writeXlsx = require('write-excel-file/node').default;
 const { z } = require('zod');
 const { db } = require('../db');
 const { allow } = require('../auth');
@@ -163,15 +163,16 @@ router.get('/reports', money, async (req, res) => res.json(await report(req.user
 
 router.get('/reports.xlsx', money, async (req, res) => {
   const r = await report(req.user, periodOf(req));
-  const book = new ExcelJS.Workbook();
-  const s = book.addWorksheet('Summary');
-  s.columns = [{ width: 28 }, { width: 18 }];
-  s.addRows([['PGVERSE report', r.period], [], ['Rent collected', r.collected], ['Expenses', r.spent], ['Profit', r.profit], ['Deposits held (not income)', r.depositsHeld], ['Beds occupied', `${r.occupied} / ${r.beds}`], [], ['Expenses by category'], ...r.byCategory.map((e) => [e.category, e.amount])]);
-  const d = book.addWorksheet('Pending dues');
-  d.columns = [{ header: 'Tenant', width: 28 }, { header: 'Mobile', width: 16 }, { header: 'Due (₹)', width: 14 }];
-  d.addRows(r.dues.map((x) => [x.name, x.phone, x.due]));
+  // Text cells are typed as String, so a name starting with "=" is never read as a formula.
+  const cells = (rows) => rows.map((row) => row.map((v) => (typeof v === 'number' ? { value: v, type: Number } : { value: String(v ?? ''), type: String })));
+  const summary = [['PGVERSE report', r.period], [], ['Rent collected', r.collected], ['Expenses', r.spent], ['Profit', r.profit], ['Deposits held (not income)', r.depositsHeld], ['Beds occupied', `${r.occupied} / ${r.beds}`], [], ['Expenses by category'], ...r.byCategory.map((e) => [e.category, e.amount])];
+  const dues = [['Tenant', 'Mobile', 'Due (₹)'], ...r.dues.map((x) => [x.name, x.phone, x.due])];
+  const file = await writeXlsx([
+    { sheet: 'Summary', data: cells(summary), columns: [{ width: 28 }, { width: 18 }] },
+    { sheet: 'Pending dues', data: cells(dues), columns: [{ width: 28 }, { width: 16 }, { width: 14 }] },
+  ]).toBuffer();
   res.attachment(`pgverse-${r.period}.xlsx`);
-  res.send(Buffer.from(await book.xlsx.writeBuffer()));
+  res.send(file);
 });
 
 module.exports = router;

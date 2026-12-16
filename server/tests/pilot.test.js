@@ -162,6 +162,11 @@ describe('cash and deposits', () => {
     expect(r.collected).toBe(5000);
     expect(r.depositsHeld).toBe(10000);
   });
+  test('the report downloads as a real Excel file', async () => {
+    const r = await get('a', '/money/reports.xlsx?period=2020-01').buffer(true).parse((res, cb) => { const c = []; res.on('data', (x) => c.push(x)); res.on('end', () => cb(null, Buffer.concat(c))); });
+    expect(r.status).toBe(200);
+    expect(r.body.subarray(0, 2).toString()).toBe('PK');
+  });
 });
 
 describe('transfer and final settlement', () => {

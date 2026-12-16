@@ -14,11 +14,11 @@
     "testEnvironment": "node"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1191.0",
     "@node-rs/argon2": "^2.0.2",
     "@prisma/client": "^6.19.0",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.7",
-    "exceljs": "^4.4.0",
     "express": "^5.1.0",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
@@ -26,10 +26,11 @@
     "multer": "^2.0.2",
     "nodemailer": "^10.6.7",
     "pdfkit": "^0.17.2",
-    "zod": "^3.24.0"
+    "write-excel-file": "4.1.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "jest": "^29.7.0",
+    "jest": "^30.5.2",
     "prisma": "^6.19.0",
     "supertest": "^7.0.0"
   }

@@ -111,7 +111,7 @@ router.post('/requests', tenant, async (req, res) => {
 router.post('/documents', tenant, files.upload.single('file'), async (req, res) => {
   const b = z.object({
     kind: z.enum(['Aadhaar', 'PAN', 'Passport', 'Driving licence', 'College or company ID']),
-    consent: z.literal('yes', { errorMap: () => ({ message: 'Please agree to the document being stored' }) }),
+    consent: z.literal('yes', { error: 'Please agree to the document being stored' }),
   }).parse(req.body);
   const t = await me(req.user);
   const saved = await files.save(req.file, 'Attach your document');

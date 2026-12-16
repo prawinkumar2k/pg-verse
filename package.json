@@ -1,7 +1,10 @@
 {
   "name": "pgverse",
   "private": true,
-  "workspaces": ["server", "client"],
+  "workspaces": [
+    "server",
+    "client"
+  ],
   "scripts": {
     "db": "node scripts/dev-db.js",
     "setup": "npm run migrate -w server && npm run seed -w server",
@@ -10,5 +13,12 @@
     "build": "npm run build -w client",
     "backup": "node scripts/backup.js"
   },
-  "devDependencies": { "concurrently": "^9.1.0" }
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  },
+  "overrides": {
+    "deepmerge-ts": "^8.0.0",
+    "effect": "^3.22.1",
+    "glob": "^14.0.6"
+  }
 }
