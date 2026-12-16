@@ -145,7 +145,7 @@ async function report(user, period) {
   for (const i of invoices) {
     const d = paise(dueOf(i));
     if (d <= 0) continue;
-    dues[i.tenantId] ??= { name: i.tenant.user.name, phone: i.tenant.phone, due: 0 };
+    dues[i.tenantId] ??= { tenantId: i.tenantId, name: i.tenant.user.name, phone: i.tenant.phone, due: 0 };
     dues[i.tenantId].due += d / 100;
   }
   const collected = Number(income._sum.amount || 0);
@@ -173,6 +173,18 @@ router.get('/reports.xlsx', money, async (req, res) => {
   ]).toBuffer();
   res.attachment(`pgverse-${r.period}.xlsx`);
   res.send(file);
+});
+
+router.post('/remind/:id', money, async (req, res) => {
+  const tenantId = id(req.params.id);
+  const invoices = await db.rentInvoice.findMany({ where: { ...scoped(req.user), tenantId }, include: { tenant: true } });
+  const due = invoices.reduce((s, i) => s + paise(dueOf(i)), 0) / 100;
+  if (!invoices.length || due <= 0) throw new ApiError(409, 'This tenant has nothing pending');
+  const userId = invoices[0].tenant.userId;
+  const title = 'Payment reminder';
+  if (await db.notification.count({ where: { userId, title, createdAt: { gt: new Date(Date.now() - 6 * 3600000) } } })) throw new ApiError(429, 'A reminder was already sent in the last 6 hours');
+  await notifyUsers({ id: userId }, title, `₹${due.toLocaleString('en-IN')} is pending for your PG stay. Open the app to pay and upload the screenshot.`, { email: true });
+  res.json({ ok: true });
 });
 
 module.exports = router;

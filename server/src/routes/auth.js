@@ -6,6 +6,7 @@ const { z } = require('zod');
 const { db } = require('../db');
 const { startSession, hashToken, signedIn, publicUser } = require('../auth');
 const totp = require('../totp');
+const push = require('../push');
 const { queueEmail, notifyUsers } = require('../notify');
 const { ApiError } = require('../util');
 
@@ -95,6 +96,7 @@ async function setPassword(userId, password) {
     db.user.update({ where: { id: userId }, data: { passwordHash: await hash(password), mustChangePassword: false, tokenVersion: { increment: 1 }, failedLogins: 0, lockedUntil: null } }),
     db.loginSession.deleteMany({ where: { userId } }),
     db.passwordReset.deleteMany({ where: { userId } }),
+    db.pushSubscription.deleteMany({ where: { userId } }),
   ]);
 }
 
@@ -152,6 +154,23 @@ router.get('/notifications', signedIn, async (req, res) => {
 });
 router.post('/notifications/read', signedIn, async (req, res) => {
   await db.notification.updateMany({ where: { userId: req.user.id, readAt: null }, data: { readAt: new Date() } });
+  res.json({ ok: true });
+});
+
+const endpoint = z.string().max(2000).refine(push.allowed, 'This browser\'s push service is not supported');
+router.get('/push/key', signedIn, async (req, res) => res.json({ key: (await push.vapid()).publicKey }));
+router.post('/push/subscribe', signedIn, async (req, res) => {
+  const b = z.object({ endpoint, keys: z.object({ p256dh: z.string().min(10).max(190), auth: z.string().min(10).max(190) }) }).parse(req.body);
+  await push.save(req.user.id, b);
+  res.json({ ok: true });
+});
+router.post('/push/unsubscribe', signedIn, async (req, res) => {
+  const b = z.object({ endpoint: z.string().max(2000) }).parse(req.body);
+  await push.remove(req.user.id, b.endpoint);
+  res.json({ ok: true });
+});
+router.post('/push/test', limiter, signedIn, async (req, res) => {
+  await notifyUsers({ id: req.user.id }, 'PGVERSE', 'Notifications are working on this device.');
   res.json({ ok: true });
 });
 

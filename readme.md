@@ -68,13 +68,13 @@ Migrations `0002_money_guards` and `0004_booking_guard` contain hand-written SQL
 - Complaints with photos, tenant requests, notice board, notifications
 - Food menu and meal skips, laundry, inventory, maintenance, utilities, visitors, attendance, payroll, expenses
 - Monthly reports with Excel export
-- Public PG search, enquiries, 24-hour online bed holds verified by SMS OTP (in development the code is shown on screen)
+- Public PG search, enquiries, online booking requests (accepting one holds the bed for 24 hours)
 - Room-change requests: approving one moves the tenant to the chosen bed
-- Rent reminders in the app, by SMS once MSG91 is set up, and a click-to-send WhatsApp link in the dues list
-- Phone layout with a bottom tab bar; can be added to the home screen
+- Push notifications to phones and desktops (rent due, payment approved, messages, complaints, booking requests), plus a Remind button in the dues list
+- Installable from the website at `/download` on Android, iPhone, Windows and Mac; phone layout with a bottom tab bar
 - Draft privacy policy and terms at `/privacy` and `/terms`
 - ID proof upload with consent, agreement PDF, optional guardian access
-- 14 roles, per-property staff access, two-step login with recovery codes, password reset, encrypted uploads, audit log
+- 14 roles, per-property staff access, two-step login with recovery codes, password reset (by email, or by the owner for staff and tenants and by the platform admin for owners), encrypted uploads, audit log
 - Owner subscriptions (read-only when lapsed), Deal Post billing and monthly statement, support tickets
 
 ## Deploy
@@ -101,12 +101,12 @@ The Docker files have not been run yet; test them on the server before launch.
 ## Before launch
 
 - Emails are queued and only sent once `SMTP_URL` is set
-- SMS needs a MSG91 account and DLT-approved templates (`MSG91_*` in the env file). It has not been tried against the real service. Without it, online booking is off in production and visitors can still send an enquiry
+- Installing the app and push notifications need the site on HTTPS (localhost is the only exception). The push keys are created automatically and kept in the database. On iPhone, notifications work only after the app is added to the home screen (iOS 16.4+)
 - S3 storage (`S3_*` in the env file) has not been tried against a real bucket
 - Fill in the company details in the privacy policy and terms, and have a lawyer read them and the tenant agreement
 
 ## Not included
 
-- Automatic WhatsApp sending (needs the WhatsApp Business API)
+- SMS and WhatsApp messages
 - Play Store / App Store apps
 - Scheduled jobs run inside the API process, with a lock in the database so two instances do not run the same job; there is no separate queue

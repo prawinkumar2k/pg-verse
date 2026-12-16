@@ -403,8 +403,14 @@ function Staff() {
   const { data: properties } = useData('/ops/properties');
   const toast = useToast();
   const [form, setForm] = useState(null);
+  const [reset, setReset] = useState(null);
   if (!data || !properties) return <Loading error={error} />;
   const bind = (k) => ({ value: form[k] ?? '', onChange: (e) => setForm({ ...form, [k]: e.target.value }) });
+  async function resetPassword(e) {
+    e.preventDefault();
+    try { await api(`/ops/staff/${reset.id}/password`, { body: { password: reset.password } }); toast(`Done. Tell ${reset.name} the temporary password`); setReset(null); }
+    catch (err) { toast(err.message, false); }
+  }
   async function save(e) {
     e.preventDefault();
     const { id, name, email, password, role, propertyIds } = form;
@@ -433,9 +439,19 @@ function Staff() {
           </div>
           <Badge status={u.active ? 'active' : 'suspended'} />
           <Button variant="ghost" onClick={() => setForm({ id: u.id, role: u.role, propertyIds: u.properties.map((x) => x.propertyId) })}>Edit</Button>
+          <Button variant="ghost" onClick={() => setReset({ id: u.id, name: u.name, password: '' })}>Reset login</Button>
           <Button variant={u.active ? 'danger' : 'primary'} onClick={() => toggle(u)}>{u.active ? 'Disable' : 'Enable'}</Button>
         </Card>
       ))}
+      <Modal open={!!reset} onClose={() => setReset(null)} title={reset ? `New login password · ${reset.name}` : ''}>
+        {reset && (
+          <form onSubmit={resetPassword} className="space-y-3">
+            <p className="text-xs text-slate-600">They log in with this temporary password, then choose their own. They are signed out everywhere now.</p>
+            <Field label="Temporary password (8+ characters)" minLength={8} value={reset.password} onChange={(e) => setReset({ ...reset, password: e.target.value })} required />
+            <Button className="w-full">Reset login</Button>
+          </form>
+        )}
+      </Modal>
       <Modal open={!!form} onClose={() => setForm(null)} title={form?.id ? 'Edit staff' : 'New staff login'}>
         {form && (
           <form onSubmit={save} className="space-y-3">

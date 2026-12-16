@@ -3,7 +3,6 @@ process.env.DATABASE_URL = 'mysql://root@127.0.0.1:3307/pgverse_test';
 process.env.JWT_SECRET = 'test-secret';
 process.env.FILE_KEY = 'ab'.repeat(32);
 process.env.SMTP_URL = '';
-process.env.MSG91_AUTH_KEY = '';
 process.env.S3_BUCKET = '';
 require('child_process').execSync('npx prisma migrate deploy', { cwd: __dirname + '/..', env: process.env, stdio: 'ignore' });
 const fs = require('fs');
@@ -39,7 +38,7 @@ const proof = (utr, amount = 5000, body = png, purpose = 'rent') => api().post('
 const due = async () => (await get('t', '/tenant/home')).body.due;
 
 beforeAll(async () => {
-  for (const m of ['otp', 'message', 'receipt', 'paymentProof', 'creditNote', 'rentInvoice', 'depositEntry', 'refund', 'booking', 'enquiry', 'tenantDocument', 'tenantRequest', 'complaint', 'announcement', 'maintenance', 'utility', 'menu', 'mealSkip', 'laundry', 'inventory', 'amenity', 'visitor', 'expense', 'attendance', 'payroll', 'notification', 'emailOutbox', 'jobRun', 'supportTicket', 'platformInvoice', 'platformCost', 'passwordReset', 'allocation', 'tenant', 'bed', 'room', 'memberProperty', 'property', 'loginSession', 'user', 'organization', 'auditLog', 'lead']) await db[m].deleteMany();
+  for (const m of ['pushSubscription', 'message', 'receipt', 'paymentProof', 'creditNote', 'rentInvoice', 'depositEntry', 'refund', 'booking', 'enquiry', 'tenantDocument', 'tenantRequest', 'complaint', 'announcement', 'maintenance', 'utility', 'menu', 'mealSkip', 'laundry', 'inventory', 'amenity', 'visitor', 'expense', 'attendance', 'payroll', 'notification', 'emailOutbox', 'jobRun', 'supportTicket', 'platformInvoice', 'platformCost', 'passwordReset', 'allocation', 'tenant', 'bed', 'room', 'memberProperty', 'property', 'loginSession', 'user', 'organization', 'auditLog', 'lead']) await db[m].deleteMany();
   const passwordHash = await hash('password123');
   for (const k of ['a', 'b']) {
     const org = await db.organization.create({ data: { name: k, status: 'active' } });
@@ -315,21 +314,26 @@ describe('wifi, warden logins and messages', () => {
 });
 
 describe('public booking', () => {
-  const codeFor = async (phone) => {
-    await db.otp.deleteMany({ where: { phone } });
-    return (await api().post('/api/v1/public/otp').send({ phone })).body.devCode;
-  };
-  const hold = (bedId, phone, code) => api().post(`/api/v1/public/properties/${propA.id}/bookings`).send({ bedId, name: 'Visitor', phone, code, startsOn: '2099-01-01' });
-  const book = async (bedId, phone) => hold(bedId, phone, await codeFor(phone));
+  const book = (bedId, phone) => api().post(`/api/v1/public/properties/${propA.id}/bookings`).send({ bedId, name: 'Visitor', phone, startsOn: '2099-01-01' });
+  const idOf = async (phone) => (await db.booking.findFirst({ where: { phone }, orderBy: { id: 'desc' } })).id;
+  const accept = async (who, phone) => post(who, `/ops/bookings/${await idOf(phone)}/accept`, {});
   test('an unlisted PG is invisible', async () => {
     expect((await api().get(`/api/v1/public/properties/${propA.id}`)).status).toBe(404);
     await patch('a', `/owner/properties/${propA.id}`, { listed: true });
     expect((await api().get('/api/v1/public/properties?q=Erode')).body).toHaveLength(1);
   });
-  test('two online bookings for one bed at once: one hold', async () => {
-    const codes = [await codeFor('9000000001'), await codeFor('9000000002')];
-    const r = await Promise.all([hold(beds[4].id, '9000000001', codes[0]), hold(beds[4].id, '9000000002', codes[1])]);
-    expect(r.map((x) => x.status).sort()).toEqual([201, 409]);
+  test('a request alone does not block the bed, and one phone gets one request', async () => {
+    expect((await book(beds[4].id, '9000000001')).status).toBe(201);
+    expect((await book(beds[4].id, '9000000002')).status).toBe(201);
+    expect((await book(beds[4].id, '9000000001')).status).toBe(409);
+    expect(await db.booking.count({ where: { bedId: beds[4].id, status: 'held' } })).toBe(0);
+  });
+  test('another owner cannot accept it', async () => {
+    expect((await accept('b', '9000000001')).status).toBe(404);
+  });
+  test('two requests for one bed accepted at once: one hold', async () => {
+    const r = await Promise.all([accept('a', '9000000001'), accept('a', '9000000002')]);
+    expect(r.map((x) => x.status).sort()).toEqual([200, 409]);
   });
   test('a held bed cannot be given to a walk-in', async () => {
     expect((await checkin(beds[4].id, 5)).status).toBe(409);
@@ -337,31 +341,7 @@ describe('public booking', () => {
   test('an expired hold is released', async () => {
     await db.booking.updateMany({ data: { expiresAt: new Date(Date.now() - 1000) } });
     expect((await book(beds[4].id, '9000000003')).status).toBe(201);
-  });
-});
-
-describe('mobile verification', () => {
-  const otp = require('../src/otp');
-  test('a bed cannot be held without a code', async () => {
-    const r = await api().post(`/api/v1/public/properties/${propA.id}/bookings`).send({ name: 'Visitor', phone: '9000000009', startsOn: '2099-01-01', bedId: 1 });
-    expect(r.status).toBe(400);
-  });
-  test('five wrong guesses kill the code, even if the sixth is right', async () => {
-    const { devCode } = await otp.request('9000000009');
-    const wrong = devCode === '000000' ? '111111' : '000000';
-    for (let i = 0; i < 5; i++) await expect(otp.verify('9000000009', wrong)).rejects.toThrow('not right');
-    await expect(otp.verify('9000000009', devCode)).rejects.toThrow('expired');
-  });
-  test('a code works once, and codes cannot be requested back to back', async () => {
-    const { devCode } = await otp.request('9000000010');
-    await expect(otp.request('9000000010')).rejects.toThrow('just sent');
-    await otp.verify('9000000010', devCode);
-    await expect(otp.verify('9000000010', devCode)).rejects.toThrow('expired');
-  });
-  test('in production without an SMS provider, no code is ever handed out', async () => {
-    process.env.NODE_ENV = 'production';
-    try { await expect(otp.request('9000000011')).rejects.toThrow('not available'); }
-    finally { process.env.NODE_ENV = 'test'; }
+    expect((await accept('a', '9000000003')).status).toBe(200);
   });
 });
 
@@ -517,5 +497,82 @@ describe('subscriptions', () => {
     const inv = await post('dp', '/dealpost/invoices', { organizationId: org.id, period: '2099-01', amount: 1999 });
     expect((await post('dp', `/dealpost/invoices/${inv.body.id}/paid`, { reference: 'UTR5555' })).status).toBe(200);
     expect((await post('a', '/owner/invoices/generate')).status).toBe(200);
+  });
+});
+
+describe('push notifications', () => {
+  const webpush = require('web-push');
+  const push = require('../src/push');
+  const endpoint = 'https://fcm.googleapis.com/fcm/send/abc123';
+  const keys = { p256dh: 'p'.repeat(60), auth: 'a'.repeat(20) };
+  let user, spy;
+  beforeAll(async () => { user = await db.user.findUnique({ where: { email: 'b@t.co' } }); });
+  afterEach(() => spy?.mockRestore());
+  test('only real push services are accepted as endpoints', () => {
+    for (const ok of [endpoint, 'https://web.push.apple.com/x', 'https://updates.push.services.mozilla.com/x', 'https://db5p.notify.windows.com/x']) expect(push.allowed(ok)).toBe(true);
+    for (const no of ['http://fcm.googleapis.com/x', 'https://127.0.0.1/x', 'https://169.254.169.254/', 'https://fcm.googleapis.com.evil.com/x', 'https://evilpush.apple.com.attacker.io/', 'https://fcm.googleapis.com:8443/x', 'nope']) expect(push.allowed(no)).toBe(false);
+  });
+  test('a stored device gets the notification', async () => {
+    await push.save(user.id, { endpoint, keys });
+    spy = jest.spyOn(webpush, 'sendNotification').mockResolvedValue({});
+    await push.send([user.id], 'Rent due', 'Pay by the 5th');
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(spy.mock.calls[0][1])).toEqual({ title: 'Rent due', body: 'Pay by the 5th' });
+  });
+  test('a phone moves to whoever logs in on it next', async () => {
+    const other = await db.user.findFirst({ where: { id: { not: user.id } } });
+    await push.save(other.id, { endpoint, keys });
+    spy = jest.spyOn(webpush, 'sendNotification').mockResolvedValue({});
+    await push.send([user.id], 'x', 'y');
+    expect(spy).not.toHaveBeenCalled();
+    await push.save(user.id, { endpoint, keys });
+  });
+  test('a device that uninstalled the app is forgotten', async () => {
+    spy = jest.spyOn(webpush, 'sendNotification').mockRejectedValue({ statusCode: 410 });
+    await push.send([user.id], 'x', 'y');
+    expect(await db.pushSubscription.count({ where: { userId: user.id } })).toBe(0);
+  });
+  test('subscribing needs a login', async () => {
+    expect((await api().post('/api/v1/auth/push/subscribe').send({ endpoint, keys })).status).toBe(401);
+  });
+});
+
+describe('locked-out logins', () => {
+  const { hash } = require('@node-rs/argon2');
+  let org, owner, staff, ownerToken, strangerToken, adminToken;
+  const login = (email, password) => api().post('/api/v1/auth/login').send({ email, password });
+  const call = (token, path, body) => api().post('/api/v1' + path).set('Authorization', 'Bearer ' + token).send(body);
+  beforeAll(async () => {
+    const passwordHash = await hash('password123');
+    const user = (email, role, organizationId) => db.user.create({ data: { email, name: email, role, organizationId, passwordHash } });
+    org = await db.organization.create({ data: { name: 'Reset PG', status: 'active' } });
+    const other = await db.organization.create({ data: { name: 'Stranger PG', status: 'active' } });
+    owner = await user('reset-owner@t.co', 'owner', org.id);
+    staff = await user('reset-warden@t.co', 'warden', org.id);
+    await user('stranger@t.co', 'owner', other.id);
+    await user('reset-admin@t.co', 'super_admin', null);
+    ownerToken = (await login('reset-owner@t.co', 'password123')).body.accessToken;
+    strangerToken = (await login('stranger@t.co', 'password123')).body.accessToken;
+    adminToken = (await login('reset-admin@t.co', 'password123')).body.accessToken;
+  });
+  const temp = { password: 'temporary99' };
+  test('another owner cannot reset this staff login', async () => {
+    expect((await call(strangerToken, '/ops/staff/' + staff.id + '/password', temp)).status).toBe(404);
+    expect((await login('reset-warden@t.co', 'password123')).status).toBe(200);
+  });
+  test('the staff reset route cannot be aimed at an owner', async () => {
+    expect((await call(ownerToken, '/ops/staff/' + owner.id + '/password', temp)).status).toBe(404);
+  });
+  test('an owner resets their own staff, who must then choose a new password', async () => {
+    expect((await call(ownerToken, '/ops/staff/' + staff.id + '/password', temp)).status).toBe(200);
+    expect((await login('reset-warden@t.co', 'password123')).status).toBe(401);
+    expect((await login('reset-warden@t.co', 'temporary99')).body.user.mustChangePassword).toBe(true);
+  });
+  test('only the platform admin can reset an owner, and only with the right email', async () => {
+    const path = '/admin/orgs/' + org.id + '/password';
+    expect((await call(strangerToken, path, { ...temp, email: 'reset-owner@t.co' })).status).toBe(403);
+    expect((await call(adminToken, path, { ...temp, email: 'stranger@t.co' })).status).toBe(404);
+    expect((await call(adminToken, path, { ...temp, email: 'reset-owner@t.co' })).status).toBe(200);
+    expect((await login('reset-owner@t.co', 'temporary99')).body.user.mustChangePassword).toBe(true);
   });
 });

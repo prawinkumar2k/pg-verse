@@ -3,6 +3,7 @@ import { AnimatePresence, animate, motion, useReducedMotion } from 'motion/react
 import { Bell, Building2, CheckCircle2, LogOut, Settings, X, XCircle } from 'lucide-react';
 import { api } from './api';
 import { AccountSettings } from './pages/Account';
+import { NotificationPrompt } from './components/AppNotifications';
 
 export const inr = (n) => '₹' + Number(n).toLocaleString('en-IN');
 export const day = (d) => new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -102,7 +103,7 @@ export function Select({ label, options, ...p }) {
 const good = 'bg-lime-400/15 text-lime-700', wait = 'bg-amber-400/15 text-amber-700', bad = 'bg-rose-400/15 text-rose-700';
 const tones = {
   approved: good, active: good, paid: good, resolved: good, done: good, available: good, present: good, delivered: good, confirmed: good,
-  pending: wait, open: wait, assigned: wait, in_progress: wait, held: wait, due: wait, unpaid: wait, scheduled: wait, new: wait,
+  pending: wait, requested: wait, open: wait, assigned: wait, in_progress: wait, held: wait, due: wait, unpaid: wait, scheduled: wait, new: wait,
   rejected: bad, suspended: bad, denied: bad, lost: bad, absent: bad, expired: bad, cancelled: bad, unavailable: bad,
 };
 export function Badge({ status }) {
@@ -204,6 +205,7 @@ export function Shell({ user, onLogout, tabs, tab, setTab, children }) {
         <AccountSettings user={user} />
       </Modal>
       <main className="min-w-0 flex-1 p-4 pb-28 md:p-8">
+        <NotificationPrompt />
         <AnimatePresence mode="wait">
           <motion.div key={tab} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22 }}>
             {children}

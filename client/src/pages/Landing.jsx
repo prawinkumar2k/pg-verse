@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { ArrowRight, BedDouble, Building2, ReceiptIndianRupee, ShieldCheck } from 'lucide-react';
+import { ArrowRight, BedDouble, Building2, Download, ReceiptIndianRupee, ShieldCheck } from 'lucide-react';
 import { Logo } from '../ui';
 
 const features = [
@@ -59,7 +59,8 @@ export default function Landing({ user }) {
           <motion.p initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.7 }} className="mt-6 max-w-md text-lg text-slate-600">
             Beds, tenants, rent and receipts for PG and hostel owners. UPI payments verified by you, with no payment gateway fees.
           </motion.p>
-          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9 }} className="mt-8">
+          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9 }} className="mt-8 flex flex-wrap gap-3">
+            <Link to="/download" className="inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white px-6 py-3 font-medium text-slate-900 transition hover:border-lime-600"><Download size={18} />Download app</Link>
             <Link to={user ? '/app' : '/login'} className="group inline-flex items-center gap-2 rounded-2xl bg-lime-300 px-6 py-3 font-medium text-slate-950 transition hover:bg-lime-400">
               {user ? 'Open dashboard' : 'Try the demo'}<ArrowRight size={18} className="transition-transform group-hover:translate-x-1" />
             </Link>

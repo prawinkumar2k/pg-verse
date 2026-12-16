@@ -8,6 +8,12 @@ export default function Admin({ user, onLogout }) {
   const { data, error, reload } = useData('/admin/overview');
   const toast = useToast();
   const [ticket, setTicket] = useState(null);
+  const [reset, setReset] = useState(null);
+  async function resetPassword(e) {
+    e.preventDefault();
+    try { await api(`/admin/orgs/${reset.id}/password`, { body: { email: reset.email, password: reset.password } }); toast('Done. Tell the owner the temporary password'); setReset(null); }
+    catch (err) { toast(err.message, false); }
+  }
   const isSuper = user.role === 'super_admin';
   const tabs = [
     { id: 'owners', label: 'PG owners', icon: LayoutDashboard }, { id: 'tickets', label: 'Support', icon: LifeBuoy },
@@ -39,6 +45,7 @@ export default function Admin({ user, onLogout }) {
             <div className="text-xs text-slate-600">{o.plan} · {o._count.properties} properties · joined {day(o.createdAt)}</div>
           </div>
           <Badge status={o.status} />
+          {isSuper && <Button variant="ghost" onClick={() => setReset({ id: o.id, name: o.name, email: '', password: '' })}>Reset owner login</Button>}
           {isSuper && (o.status === 'active'
             ? <Button variant="danger" onClick={() => set(o, 'suspended')}>Suspend</Button>
             : <Button onClick={() => set(o, 'active')}>{o.status === 'pending' ? 'Approve' : 'Reactivate'}</Button>)}
@@ -82,6 +89,16 @@ export default function Admin({ user, onLogout }) {
   return (
     <Shell {...{ user, onLogout, tabs, tab, setTab }}>
       {body}
+      <Modal open={!!reset} onClose={() => setReset(null)} title={reset ? `Reset owner login · ${reset.name}` : ''}>
+        {reset && (
+          <form onSubmit={resetPassword} className="space-y-3">
+            <p className="text-xs text-slate-600">Only do this after you have confirmed you are talking to the owner. They are signed out everywhere and choose their own password at next login.</p>
+            <Field label="Owner's login email" type="email" value={reset.email} onChange={(e) => setReset({ ...reset, email: e.target.value })} required />
+            <Field label="Temporary password (8+ characters)" minLength={8} value={reset.password} onChange={(e) => setReset({ ...reset, password: e.target.value })} required />
+            <Button className="w-full">Reset login</Button>
+          </form>
+        )}
+      </Modal>
       <Modal open={!!ticket} onClose={() => setTicket(null)} title="Reply and close">
         {ticket && (
           <form onSubmit={reply} className="space-y-3">

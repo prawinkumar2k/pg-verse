@@ -133,7 +133,7 @@ export function Enquiries() {
     <div className="max-w-4xl space-y-5">
       <div>
         <h1 className="text-2xl font-semibold">Enquiries & bookings</h1>
-        <p className="mt-1 text-sm text-slate-600">These come from your public listing. To confirm a booking, check the person in on the held bed in Rooms & beds.</p>
+        <p className="mt-1 text-sm text-slate-600">These come from your public listing. Call the person, then accept their request to hold the bed for 24 hours. When they arrive, check them in on that bed in Rooms & beds.</p>
       </div>
       <h2 className="text-sm font-medium text-slate-700">Online bookings</h2>
       {data.bookings.length === 0 && <Card><p className="text-sm text-slate-600">No bookings yet.</p></Card>}
@@ -146,7 +146,8 @@ export function Enquiries() {
               <div className="mt-1 text-xs text-slate-600"><a className="hover:text-lime-700" href={`tel:${b.phone}`}>{b.phone}</a> · moving in {day(b.startsOn)}</div>
             </div>
             <Badge status={status} />
-            {status === 'held' && <Button variant="danger" onClick={() => run(() => api(`/ops/bookings/${b.id}/cancel`, { method: 'POST' }), 'Booking cancelled')}>Cancel hold</Button>}
+            {status === 'requested' && <Button onClick={() => run(() => api(`/ops/bookings/${b.id}/accept`, { method: 'POST' }), 'Accepted. The bed is held for 24 hours')}>Accept</Button>}
+            {(status === 'requested' || status === 'held') && <Button variant="danger" onClick={() => run(() => api(`/ops/bookings/${b.id}/cancel`, { method: 'POST' }), 'Booking cancelled')}>{status === 'held' ? 'Cancel hold' : 'Decline'}</Button>}
           </Card>
         );
       })}

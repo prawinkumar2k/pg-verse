@@ -1,3 +1,4 @@
+import { NotificationSettings } from '../components/AppNotifications';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
@@ -114,6 +115,7 @@ export function AccountSettings({ user }) {
   return (
     <div className="space-y-6">
       <PasswordForm />
+      <div className="border-t border-slate-200 pt-5"><NotificationSettings /></div>
       {!['tenant', 'guardian'].includes(user.role) && <div className="border-t border-slate-200 pt-5"><TwoStep user={user} /></div>}
     </div>
   );

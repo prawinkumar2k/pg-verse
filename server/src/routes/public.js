@@ -4,7 +4,6 @@ const { z } = require('zod');
 const { db } = require('../db');
 const { lapsed } = require('../auth');
 const { notifyUsers, staffOf } = require('../notify');
-const otp = require('../otp');
 const { ApiError, id, todayIST } = require('../util');
 
 const limiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: 15, skip: () => process.env.NODE_ENV === 'test' });
@@ -55,33 +54,19 @@ router.post('/properties/:id/enquiries', limiter, async (req, res) => {
   res.status(201).json({ ok: true });
 });
 
-router.post('/otp', limiter, async (req, res) => {
-  const b = z.object({ phone }).parse(req.body);
-  res.json(await otp.request(b.phone));
-});
-
+// A request does not block the bed. The PG calls the person and accepts it, which is what holds the bed.
 router.post('/properties/:id/bookings', limiter, async (req, res) => {
   const b = z.object({
     bedId: z.number().int(), name: z.string().trim().min(2, 'Enter your name').max(100), phone,
-    code: z.string({ error: 'Enter the code sent to your mobile' }).regex(/^\d{6}$/, 'Enter the 6-digit code'),
     startsOn: z.string().date('Pick a move-in date').refine((d) => d >= todayIST(), 'Move-in date cannot be in the past'),
   }).parse(req.body);
   const p = await listed(id(req.params.id));
   if (!p.rooms.some((r) => r.beds.some((x) => x.id === b.bedId))) throw new ApiError(409, 'This bed is no longer available');
-  await otp.verify(b.phone, b.code);
-  if (await db.booking.count({ where: { phone: b.phone, status: 'held', expiresAt: { gt: new Date() } } })) throw new ApiError(409, 'This mobile number already has a bed on hold');
-  try {
-    await db.$transaction(async (t) => {
-      await t.$queryRaw`SELECT id FROM Bed WHERE id = ${b.bedId} FOR UPDATE`;
-      if (await t.allocation.count({ where: { bedId: b.bedId, endedAt: null } })) throw new ApiError(409, 'This bed is no longer available');
-      await t.booking.updateMany({ where: { bedId: b.bedId, status: 'held', expiresAt: { lte: new Date() } }, data: { status: 'expired' } });
-      await t.booking.create({ data: { organizationId: p.organizationId, propertyId: p.id, bedId: b.bedId, name: b.name, phone: b.phone, startsOn: new Date(b.startsOn), expiresAt: new Date(Date.now() + 24 * 3600000) } });
-    }, { isolationLevel: 'ReadCommitted' });
-  } catch (e) {
-    if (e.code === 'P2002' || e.code === 'P2034') throw new ApiError(409, 'Someone just took this bed. Pick another one');
-    throw e;
-  }
-  await notifyUsers(staffOf(p.organizationId, p.id, ['owner', 'manager', 'receptionist']), 'New online booking', `${b.name} · ${b.phone} · ${p.name}`);
+  const live = { propertyId: p.id, status: { in: ['requested', 'held'] }, expiresAt: { gt: new Date() } };
+  if (await db.booking.count({ where: { ...live, phone: b.phone } })) throw new ApiError(409, 'You already have a request with this PG. They will call you');
+  if (await db.booking.count({ where: { ...live, bedId: b.bedId, status: 'requested' } }) >= 5) throw new ApiError(409, 'This bed already has several requests waiting. Pick another one');
+  await db.booking.create({ data: { organizationId: p.organizationId, propertyId: p.id, bedId: b.bedId, name: b.name, phone: b.phone, startsOn: new Date(b.startsOn), status: 'requested', expiresAt: new Date(Date.now() + 72 * 3600000) } });
+  await notifyUsers(staffOf(p.organizationId, p.id, ['owner', 'manager', 'receptionist']), 'New booking request', `${b.name} · ${b.phone} · ${p.name}`);
   res.status(201).json({ ok: true });
 });
 

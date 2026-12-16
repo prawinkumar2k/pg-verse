@@ -162,9 +162,27 @@ router.patch('/enquiries/:id', desk, async (req, res) => {
   if (!count) throw new ApiError(404, 'Enquiry not found');
   res.json({ ok: true });
 });
+router.post('/bookings/:id/accept', desk, async (req, res) => {
+  const found = await db.booking.findFirst({ where: { id: id(req.params.id), ...scoped(req.user) } });
+  if (!found) throw new ApiError(404, 'Booking not found');
+  try {
+    await db.$transaction(async (t) => {
+      await t.$queryRaw`SELECT id FROM Bed WHERE id = ${found.bedId} FOR UPDATE`;
+      if (await t.allocation.count({ where: { bedId: found.bedId, endedAt: null } })) throw new ApiError(409, 'Someone is already staying on this bed');
+      await t.booking.updateMany({ where: { bedId: found.bedId, status: 'held', expiresAt: { lte: new Date() } }, data: { status: 'expired' } });
+      if (await t.booking.count({ where: { bedId: found.bedId, status: 'held' } })) throw new ApiError(409, 'This bed is already held for someone else');
+      const { count } = await t.booking.updateMany({ where: { id: found.id, status: 'requested', expiresAt: { gt: new Date() } }, data: { status: 'held', expiresAt: new Date(Date.now() + 24 * 3600000) } });
+      if (!count) throw new ApiError(409, 'This request is no longer waiting');
+    }, { isolationLevel: 'ReadCommitted' });
+  } catch (e) {
+    if (e.code === 'P2002' || e.code === 'P2034') throw new ApiError(409, 'This bed is already held for someone else');
+    throw e;
+  }
+  res.json({ ok: true });
+});
 router.post('/bookings/:id/cancel', desk, async (req, res) => {
-  const { count } = await db.booking.updateMany({ where: { id: id(req.params.id), ...scoped(req.user), status: 'held' }, data: { status: 'cancelled' } });
-  if (!count) throw new ApiError(409, 'This booking is no longer held');
+  const { count } = await db.booking.updateMany({ where: { id: id(req.params.id), ...scoped(req.user), status: { in: ['requested', 'held'] } }, data: { status: 'cancelled' } });
+  if (!count) throw new ApiError(409, 'This booking is already closed');
   res.json({ ok: true });
 });
 
@@ -224,6 +242,18 @@ router.post('/staff', owner, async (req, res) => {
   } });
   await audit(db, req.user, 'staff.created', `${b.name} · ${b.role}`);
   res.status(201).json({ id: u.id });
+});
+router.post('/staff/:id/password', owner, async (req, res) => {
+  const { password } = z.object({ password: z.string().min(8, 'Password needs at least 8 characters') }).parse(req.body);
+  const u = await db.user.findFirst({ where: { id: id(req.params.id), organizationId: req.user.organizationId, role: { notIn: ['owner', 'tenant', 'guardian'] } } });
+  if (!u) throw new ApiError(404, 'Staff member not found');
+  await db.$transaction([
+    db.user.update({ where: { id: u.id }, data: { passwordHash: await hash(password), mustChangePassword: true, tokenVersion: { increment: 1 }, failedLogins: 0, lockedUntil: null } }),
+    db.loginSession.deleteMany({ where: { userId: u.id } }),
+    db.pushSubscription.deleteMany({ where: { userId: u.id } }),
+  ]);
+  await audit(db, req.user, 'staff.password_reset', u.name);
+  res.json({ ok: true });
 });
 router.patch('/staff/:id', owner, async (req, res) => {
   const b = z.object({ active: z.boolean().optional(), role: staffRole.optional(), propertyIds: propertyList.optional() }).parse(req.body);

@@ -93,6 +93,7 @@ model User {
   sessions           LoginSession[]
   tenant             Tenant?
   properties         MemberProperty[]
+  pushSubscriptions  PushSubscription[]
 }
 
 model LoginSession {
@@ -629,12 +630,20 @@ model Message {
   @@index([tenantId])
 }
 
-model Otp {
-  phone       String   @id
-  codeHash    String
-  expiresAt   DateTime
-  attempts    Int      @default(0)
-  sent        Int      @default(1)
-  windowStart DateTime
-  sentAt      DateTime
+model PushSubscription {
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpointHash String   @unique @db.Char(64)
+  endpoint     String   @db.Text
+  p256dh       String
+  auth         String
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+}
+
+model AppSetting {
+  key   String @id
+  value String @db.Text
 }

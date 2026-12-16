@@ -1,7 +1,7 @@
 // Rent invoices, payment verification, refunds and reports.
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Download, Eye, MessageCircle, ReceiptText, TrendingDown, TrendingUp, Wallet, X, Zap } from 'lucide-react';
+import { Check, Download, Eye, BellRing, ReceiptText, TrendingDown, TrendingUp, Wallet, X, Zap } from 'lucide-react';
 import { api, apiBlob } from '../../api';
 import { Badge, Button, Card, Field, Loading, Modal, Select, Stat, day, inr, useData, useToast } from '../../ui';
 import { today } from './Operations';
@@ -196,6 +196,9 @@ function Refunds() {
 }
 
 export function Reports() {
+  const remind = async (d) => {
+    try { await api(`/money/remind/${d.tenantId}`, { method: 'POST' }); toast(`Reminder sent to ${d.name}`); } catch (err) { toast(err.message, false); }
+  };
   const [period, setPeriod] = useState(today().slice(0, 7));
   const { data, error } = useData(`/money/reports?period=${period}`);
   const toast = useToast();
@@ -242,8 +245,7 @@ export function Reports() {
           <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
             {data.dues.map((d, i) => (
               <li key={i} className="flex justify-between py-2 text-sm"><span>{d.name} <a className="text-xs text-slate-500 hover:text-lime-700" href={`tel:${d.phone}`}>{d.phone}</a></span><span className="flex items-center gap-3"><span className="tabular-nums text-rose-700">{inr(d.due)}</span>
-                <a target="_blank" rel="noreferrer" aria-label={`Remind ${d.name} on WhatsApp`} title="Remind on WhatsApp" className="rounded-lg p-1.5 text-emerald-700 hover:bg-emerald-50"
-                  href={`https://wa.me/91${d.phone}?text=${encodeURIComponent(`Hi ${d.name}, a reminder that ${inr(d.due)} is pending for your PG stay. You can pay and upload the screenshot at ${window.location.origin}/app. Thank you!`)}`}><MessageCircle size={16} /></a>
+                <button aria-label={`Send ${d.name} a reminder`} title="Send a reminder to their app" className="rounded-lg p-1.5 text-lime-700 hover:bg-lime-50" onClick={() => remind(d)}><BellRing size={16} /></button>
               </span></li>
             ))}
           </ul>

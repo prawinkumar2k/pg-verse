@@ -1,6 +1,5 @@
 const { db } = require('./db');
 const { notifyUsers, staffOf, flushEmails } = require('./notify');
-const sms = require('./sms');
 const { todayIST, propWhere, settleTenant, dueOf, tx, paise } = require('./util');
 
 const STEP = { daily: 1, weekly: 7 };
@@ -90,9 +89,6 @@ async function sendReminders() {
     const d = Math.round((i.dueOn - today) / 86400000);
     if (d === 3 || d === 0 || (d < 0 && d % 3 === 0)) {
       await notifyUsers({ id: i.tenant.userId }, d >= 0 ? 'Rent due' : 'Rent overdue', `₹${dueOf(i)} for ${i.period} ${d > 0 ? `is due in ${d} days` : d === 0 ? 'is due today' : `is ${-d} days overdue`}.`, { email: true });
-      if (sms.enabled('reminder')) {
-        await sms.send('reminder', i.tenant.phone, { amount: String(dueOf(i)), period: i.period }).catch((e) => console.error(e.message));
-      }
     }
   }
   const soon = await db.maintenance.findMany({ where: { status: 'scheduled', dueOn: new Date(today.getTime() + 5 * 86400000) } });
@@ -115,7 +111,7 @@ async function tick() {
   try {
     // With several servers behind a load balancer, only the first one to claim this 5-minute slot does the work.
     await once(`tick:${Math.floor(Date.now() / 300000)}`, async () => {
-      await db.booking.updateMany({ where: { status: 'held', expiresAt: { lte: new Date() } }, data: { status: 'expired' } });
+      await db.booking.updateMany({ where: { status: { in: ['requested', 'held'] }, expiresAt: { lte: new Date() } }, data: { status: 'expired' } });
       const today = todayIST();
       await once(`rent:${today}`, () => generateRent());
       await once(`late:${today}`, addLateFees);

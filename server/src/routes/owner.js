@@ -175,6 +175,7 @@ router.post('/tenants/:id/password', frontDesk, async (req, res) => {
   const passwordHash = await hash(password);
   await db.$transaction([
     db.user.update({ where: { id: a.tenant.userId }, data: { passwordHash, mustChangePassword: true, tokenVersion: { increment: 1 } } }),
+    db.pushSubscription.deleteMany({ where: { userId: a.tenant.userId } }),
     db.loginSession.deleteMany({ where: { userId: a.tenant.userId } }),
   ]);
   await audit(db, req.user, 'tenant.password_reset', a.tenant.user.name);

@@ -1,5 +1,6 @@
 const nodemailer = require('nodemailer');
 const { db } = require('./db');
+const push = require('./push');
 
 const queueEmail = (to, subject, body, client = db) => client.emailOutbox.create({ data: { to, subject, body } });
 
@@ -7,6 +8,8 @@ async function notifyUsers(where, title, body, { email = false } = {}) {
   const users = await db.user.findMany({ where: { ...where, active: true }, select: { id: true, email: true } });
   if (!users.length) return;
   await db.notification.createMany({ data: users.map((u) => ({ userId: u.id, title, body: body.slice(0, 490) })) });
+  // Not awaited: a slow push service must not slow down the request that caused the notification.
+  push.send(users.map((u) => u.id), title, body).catch((e) => console.error('Push failed:', e.message));
   if (email) await db.emailOutbox.createMany({ data: users.map((u) => ({ to: u.email, subject: title, body })) });
 }
 

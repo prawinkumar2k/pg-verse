@@ -60,20 +60,13 @@ export function PgPage() {
   const [bed, setBed] = useState(null);
   const [form, setForm] = useState({ name: '', phone: '', startsOn: today() });
   const [ask, setAsk] = useState({ name: '', phone: '', message: '' });
-  const [sent, setSent] = useState(null);
-  const [code, setCode] = useState('');
   const bind = (state, set) => (k) => ({ value: state[k], onChange: (e) => set({ ...state, [k]: e.target.value }), required: true });
   const book = bind(form, setForm), enquiry = bind(ask, setAsk);
   async function hold(e) {
     e.preventDefault();
     try {
-      if (!sent || sent.phone !== form.phone) {
-        const r = await api('/public/otp', { body: { phone: form.phone } });
-        setSent({ phone: form.phone, devCode: r.devCode }); setCode('');
-        return;
-      }
-      await api(`/public/properties/${id}/bookings`, { body: { ...form, code, bedId: bed.id } });
-      toast('Bed held for 24 hours. The PG will call you'); setBed(null); setSent(null); setCode('');
+      await api(`/public/properties/${id}/bookings`, { body: { ...form, bedId: bed.id } });
+      toast('Request sent. The PG will call you to confirm'); setBed(null);
     } catch (err) { toast(err.message, false); }
     reload();
   }
@@ -124,17 +117,11 @@ export function PgPage() {
       )}
       <Modal open={!!bed} onClose={() => setBed(null)} title={bed ? `Book Room ${bed.room}, Bed ${bed.label}` : ''}>
         <form onSubmit={hold} className="space-y-3">
-          <p className="text-xs text-slate-600">No payment now. The bed is held for 24 hours while the PG calls you to confirm.</p>
+          <p className="text-xs text-slate-600">No payment now. The PG will call you, and holds the bed for you once they accept your request.</p>
           <Field label="Your name" {...book('name')} />
           <Field label="Mobile (10 digits)" {...book('phone')} />
           <Field label="Move-in date" type="date" min={today()} {...book('startsOn')} />
-          {sent?.phone === form.phone && (
-            <>
-              <Field label={`6-digit code sent to ${form.phone}`} inputMode="numeric" maxLength={6} autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} required />
-              {sent.devCode && <p className="rounded-xl bg-amber-50 p-2 text-xs text-amber-800">Development mode, no SMS provider set. Your code is <b>{sent.devCode}</b></p>}
-            </>
-          )}
-          <Button className="w-full">{sent?.phone === form.phone ? 'Verify and hold this bed' : 'Send code to my mobile'}</Button>
+          <Button className="w-full">Request this bed</Button>
         </form>
       </Modal>
     </Page>

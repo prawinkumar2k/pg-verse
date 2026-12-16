@@ -14,6 +14,8 @@ import Admin from './pages/Admin';
 import DealPost from './pages/DealPost';
 import { PgPage, PgSearch } from './pages/Public';
 import { Privacy, Terms } from './pages/Legal';
+import Download from './pages/Download';
+import { disablePush } from './push';
 import { ForcePassword, ForceTwoStep, Forgot, Reset, Signup } from './pages/Account';
 
 const portals = {
@@ -26,7 +28,7 @@ function App() {
   const nav = useNavigate();
   useEffect(() => { refresh().then(setUser, () => setUser(null)); }, []);
   if (user === undefined) return <Loading />;
-  const out = async () => { await logout(); setUser(null); nav('/login'); };
+  const out = async () => { await disablePush().catch(() => {}); await logout(); setUser(null); nav('/login'); };
   let app = <Navigate to="/login" replace />;
   if (user) {
     const Portal = portals[user.role];
@@ -39,6 +41,7 @@ function App() {
       <Route path="/" element={<Landing user={user} />} />
       <Route path="/pgs" element={<PgSearch />} />
       <Route path="/pgs/:id" element={<PgPage />} />
+      <Route path="/download" element={<Download />} />
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="/signup" element={<Signup />} />
