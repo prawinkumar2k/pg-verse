@@ -46,34 +46,11 @@ router.get('/properties', readers, async (req, res) => {
   }));
 });
 
-const propertyFields = {
-  name: z.string().trim().min(2, 'Enter the PG name'), city: z.string().trim().min(2, 'Enter the city'),
-  category: z.enum(['Men', 'Women', 'Co-ed', 'Family']),
-  upiId: z.string().trim().regex(/^[\w.-]+@[\w.-]+$/, 'UPI ID looks like name@bank'),
-  payeeName: z.string().trim().min(2, 'Enter the payee name'),
-};
+const { propertyFields, newProperty, createProperty } = require('../properties');
 
 router.post('/properties', owner, async (req, res) => {
-  const b = z.object({
-    ...propertyFields,
-    floors: z.number().int().min(1).max(30), roomsPerFloor: z.number().int().min(1).max(50),
-    bedsPerRoom: z.number().int().min(1).max(12),
-    rent: z.number().positive(), deposit: z.number().min(0),
-  }).parse(req.body);
-  const org = req.user.organizationId;
-  const property = await db.$transaction(async (t) => {
-    const p = await t.property.create({ data: { organizationId: org, name: b.name, city: b.city, category: b.category, upiId: b.upiId, payeeName: b.payeeName } });
-    const rooms = [];
-    for (let f = 1; f <= b.floors; f++) for (let r = 1; r <= b.roomsPerFloor; r++) {
-      rooms.push({ organizationId: org, propertyId: p.id, floor: f, number: `${f}${String(r).padStart(2, '0')}`, rent: b.rent, deposit: b.deposit });
-    }
-    await t.room.createMany({ data: rooms });
-    const made = await t.room.findMany({ where: { propertyId: p.id }, select: { id: true } });
-    await t.bed.createMany({ data: made.flatMap((room) => Array.from({ length: b.bedsPerRoom }, (_, i) => (
-      { organizationId: org, roomId: room.id, label: String.fromCharCode(65 + i) }))) });
-    await audit(t, req.user, 'property.created', b.name);
-    return p;
-  }, { timeout: 30000 });
+  const b = newProperty.parse(req.body);
+  const property = await db.$transaction((t) => createProperty(t, req.user.organizationId, b, req.user), { timeout: 30000 });
   res.status(201).json(property);
 });
 

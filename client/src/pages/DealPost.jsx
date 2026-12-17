@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowRight, Calculator, IndianRupee, KanbanSquare, Plus, ReceiptText, TrendingUp, Users } from 'lucide-react';
 import { api } from '../api';
-import { Badge, Button, Card, CountUp, Field, Loading, Modal, Select, Shell, Stat, day, inr, useData, useToast } from '../ui';
+import { Badge, Button, Card, CountUp, Field, Hero, Loading, Modal, Select, Shell, Stat, day, inr, useData, useToast } from '../ui';
+import { PGPanel } from './PGs';
 
 const stages = ['new', 'demo', 'quotation', 'negotiation', 'converted'];
 
-function Leads({ leads, reload }) {
+function Leads({ leads, reload, onboard }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({});
@@ -32,6 +33,7 @@ function Leads({ leads, reload }) {
                 <motion.div key={l.id} layoutId={`lead-${l.id}`} transition={{ type: 'spring', stiffness: 300, damping: 28 }} className="rounded-xl border border-slate-200 bg-white p-3">
                   <div className="text-sm font-medium">{l.name}</div>
                   <div className="mt-1 text-[11px] text-slate-600">{l.city} · {l.beds} beds · {l.phone}</div>
+                  {l.stage === 'converted' && <button onClick={() => onboard(l)} className="mt-2 flex items-center gap-1 text-[11px] font-medium text-lime-700 hover:underline"><Plus size={12} />Create PG and owner login</button>}
                   {si < stages.length - 1 && (
                     <button onClick={() => move(l, stages[si + 1])} className="mt-2 flex items-center gap-1 text-[11px] capitalize text-lime-700 hover:underline">Move to {stages[si + 1]}<ArrowRight size={12} /></button>
                   )}
@@ -153,26 +155,25 @@ function Billing({ data, reload }) {
 
 export default function DealPost({ user, onLogout }) {
   const [tab, setTab] = useState('clients');
+  const [prefill, setPrefill] = useState(null);
+  const clearPrefill = useCallback(() => setPrefill(null), []);
   const { data, error, reload } = useData('/dealpost/overview');
   const tabs = [{ id: 'clients', label: 'Clients', icon: Users }, { id: 'leads', label: 'Leads', icon: KanbanSquare }, { id: 'billing', label: 'Billing', icon: ReceiptText }, { id: 'revenue', label: 'Revenue share', icon: Calculator }];
   let body = <Loading error={error} />;
   if (data) {
     const active = data.clients.filter((c) => c.status === 'active');
     const mrr = active.reduce((s, c) => s + Number(c.monthlyFee), 0);
-    body = tab === 'billing' ? <Billing data={data} reload={reload} /> : tab === 'leads' ? <Leads leads={data.leads} reload={reload} /> : tab === 'revenue' ? <Revenue /> : (
+    body = tab === 'billing' ? <Billing data={data} reload={reload} /> : tab === 'leads' ? <Leads leads={data.leads} reload={reload} onboard={(l) => { setPrefill(l); setTab('clients'); }} /> : tab === 'revenue' ? <Revenue /> : (
       <div className="space-y-5">
-        <h1 className="text-2xl font-semibold">Clients</h1>
+        <Hero title="Clients" sub="Every PG on the platform, their plan, and the money they bring in.">
+          <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-medium">{active.length} active · {inr(mrr)} a month</span>
+        </Hero>
         <div className="grid gap-4 sm:grid-cols-3">
           <Stat label="Active clients" value={active.length} icon={Users} />
           <Stat label="MRR (by plan price)" value={mrr} money icon={IndianRupee} delay={0.06} />
           <Stat label="ARR (by plan price)" value={mrr * 12} money icon={TrendingUp} delay={0.12} />
         </div>
-        {data.clients.map((c, i) => (
-          <Card key={c.id} delay={0.16 + i * 0.06} className="flex flex-wrap items-center gap-3 !p-4">
-            <div className="min-w-0 flex-1"><div className="font-medium">{c.name}</div><div className="text-xs text-slate-600">{c.plan} · {c._count.properties} properties</div></div>
-            <div className="text-sm tabular-nums">{inr(c.monthlyFee)}/mo</div><Badge status={c.status} />
-          </Card>
-        ))}
+        <PGPanel canManage={false} prefill={prefill} clearPrefill={clearPrefill} onChanged={reload} />
       </div>
     );
   }

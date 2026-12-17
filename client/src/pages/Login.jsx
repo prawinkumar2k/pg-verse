@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
+import { Check } from 'lucide-react';
 import { login } from '../api';
 import { Button, Field, Logo } from '../ui';
 import { otherLang, toggleLang } from '../i18n';
@@ -27,12 +28,28 @@ export default function Login({ onLogin }) {
   }
 
   return (
-    <div className="relative grid min-h-screen place-items-center overflow-hidden p-4">
-      <div className="aurora pointer-events-none absolute left-1/4 top-0 h-[30rem] w-[30rem] rounded-full bg-lime-400/15 blur-3xl" />
-      <motion.div initial={{ opacity: 0, y: 30, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 220, damping: 24 }}
-        className="relative w-full max-w-sm rounded-3xl border border-slate-200 bg-white/90 shadow-xl p-7 backdrop-blur">
-        <div className="flex items-center justify-between"><Logo /><button type="button" onClick={toggleLang} data-no-i18n className="rounded-lg px-2 py-1 text-xs text-slate-600 hover:bg-slate-900/[0.06]">{otherLang}</button></div>
-        <h1 className="mt-6 text-2xl font-semibold">Welcome back</h1>
+    <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
+      <div className="relative hidden overflow-hidden bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-900 p-12 text-white lg:flex lg:flex-col lg:justify-between">
+        <div className="aurora pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-lime-400/30 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-sky-400/20 blur-3xl" />
+        <div className="relative"><Logo /></div>
+        <div className="relative max-w-lg">
+          <h2 className="text-4xl font-bold leading-tight tracking-tight">Run your PG from <span className="text-lime-300">one place.</span></h2>
+          <p className="mt-4 text-slate-300">Rooms and beds, rent with payment proof, ID proofs, wardens, food and complaints. Owners, wardens and tenants all see what they need.</p>
+          <ul className="mt-8 space-y-3 text-sm text-slate-200">
+            {['Tenants pay by UPI and upload the screenshot. You approve with one tap.', 'WiFi password unlocks for the tenant once rent is approved.', 'Alerts on the phone app, on the website and on Windows.'].map((t) => (
+              <li key={t} className="flex gap-3"><span className="mt-1 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-lime-300 text-slate-950"><Check size={12} strokeWidth={3} /></span>{t}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="relative text-xs text-slate-400">A Deal Post product</div>
+      </div>
+      <div className="relative grid place-items-center overflow-hidden p-4">
+        <div className="aurora pointer-events-none absolute left-1/4 top-0 h-[30rem] w-[30rem] rounded-full bg-lime-400/15 blur-3xl lg:hidden" />
+        <motion.div initial={{ opacity: 0, y: 30, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 220, damping: 24 }}
+          className="relative w-full max-w-sm rounded-3xl border border-slate-200 bg-white/90 p-7 shadow-xl backdrop-blur">
+        <div className="flex items-center justify-between"><div className="lg:invisible"><Logo /></div><button type="button" onClick={toggleLang} data-no-i18n className="rounded-lg px-2 py-1 text-xs text-slate-600 hover:bg-slate-900/[0.06]">{otherLang}</button></div>
+        <h1 className="mt-6 text-2xl font-bold tracking-tight">Welcome back</h1><p className="mt-1 text-sm text-slate-600">Log in to continue</p>
         <form onSubmit={go} className="mt-5 space-y-3">
           <Field label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           <Field label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
@@ -56,7 +73,8 @@ export default function Login({ onLogin }) {
             </div>
           </div>
         )}
-      </motion.div>
+        </motion.div>
+      </div>
     </div>
   );
 }

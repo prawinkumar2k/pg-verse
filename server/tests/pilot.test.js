@@ -723,6 +723,41 @@ describe('ID proofs from the PG side', () => {
   });
 });
 
+describe('adding PGs from the admin logins', () => {
+  const pg = (email) => ({
+    business: 'Lotus Stays', ownerName: 'Lakshmi', ownerEmail: email, password: 'temporary1', plan: 'Starter', monthlyFee: 1499,
+    property: { name: 'Lotus Men PG', city: 'Salem', category: 'Men', upiId: 'lotus@bank', payeeName: 'Lotus', floors: 2, roomsPerFloor: 3, bedsPerRoom: 2, rent: 6000, deposit: 12000 },
+  });
+  beforeAll(async () => {
+    const passwordHash = await hash('password123');
+    await db.user.create({ data: { email: 'sa@t.co', name: 'sa', role: 'super_admin', passwordHash } });
+    T.sa = await login('sa@t.co');
+  });
+  test.each(['sa', 'dp'])('%s adds a PG with an owner who can log in and must choose a password', async (who) => {
+    const email = `owner-${who}@lotus.co`;
+    const r = await post(who, '/platform/pgs', pg(email));
+    expect(r.status).toBe(201);
+    const t = await login(email, 'temporary1');
+    expect((await api().get('/api/v1/owner/properties').set({ Authorization: `Bearer ${t}` })).body.code).toBe('password_change');
+    const list = (await get(who, '/platform/pgs')).body.pgs.find((p) => p.id === r.body.id);
+    expect(list).toMatchObject({ status: 'active', plan: 'Starter', beds: 12, occupied: 0 });
+    expect(list.owner.email).toBe(email);
+    expect((await post(who, `/platform/pgs/${r.body.id}/properties`, pg('x@x.co').property)).status).toBe(201);
+    expect((await patch(who, `/platform/pgs/${r.body.id}`, { plan: 'Growth', monthlyFee: 1999 })).status).toBe(200);
+  });
+  test('the same email cannot get two logins, and owners cannot use these routes', async () => {
+    expect((await post('sa', '/platform/pgs', pg('owner-sa@lotus.co'))).status).toBe(409);
+    expect((await post('a', '/platform/pgs', pg('z@z.co'))).status).toBe(403);
+    expect((await get('t', '/platform/pgs')).status).toBe(403);
+  });
+  test('a notice reaches every active owner', async () => {
+    const r = await post('dp', '/platform/broadcast', { title: 'New feature', body: 'ID proofs are now tracked' });
+    expect(r.status).toBe(200);
+    expect(r.body.sent).toBeGreaterThanOrEqual(2);
+    expect(await db.notification.count({ where: { title: 'New feature' } })).toBe(r.body.sent);
+  });
+});
+
 describe('only five logins', () => {
   const { hash } = require('@node-rs/argon2');
   const login = (role) => api().post('/api/v1/auth/login').send({ email: role + '@five.co', password: 'password123' });

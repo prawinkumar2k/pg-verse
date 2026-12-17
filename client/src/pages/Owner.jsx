@@ -4,7 +4,7 @@ import { motion } from 'motion/react';
 import { BarChart3, BedDouble, BellRing, IdCard, Upload, Building2, Clock, FileCheck2, IndianRupee, Inbox, LayoutDashboard, LifeBuoy, MessageCircle, MessageSquareWarning, Pencil, Plus, ReceiptText, Settings2, ShieldCheck, Users, Wallet, Wrench, ClipboardList } from 'lucide-react';
 import { api, apiBlob } from '../api';
 import { StaffChat } from '../components/Chat';
-import { Badge, Button, Card, Field, Loading, Modal, Select, Shell, Stat, day, inr, useData, useToast } from '../ui';
+import { Badge, Button, Card, Field, Hero, Loading, Modal, Select, Shell, Stat, day, inr, useData, useToast } from '../ui';
 import { Complaints, Enquiries, Requests } from './staff/Desk';
 import { Invoices, Proofs, Reports } from './staff/Money';
 import Operations, { modulesFor, today } from './staff/Operations';
@@ -24,12 +24,12 @@ function Ring({ pct }) {
   );
 }
 
-function Overview() {
+function Overview({ user }) {
   const { data, error } = useData('/owner/overview');
   if (!data) return <Loading error={error} />;
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Overview</h1>
+      <Hero title={`Hello, ${user.name}`} sub={data.pendingProofs ? `${data.pendingProofs} payment${data.pendingProofs === 1 ? '' : 's'} waiting for your approval.` : 'Everything is up to date. Here is how your PG is doing.'} />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Collected" value={data.collected} money icon={Wallet} />
         <Stat label="Outstanding" value={data.outstanding} money icon={IndianRupee} delay={0.06} accent="text-rose-700" />
@@ -649,7 +649,7 @@ function Support() {
 export default function Owner({ user, onLogout }) {
   const role = user.role;
   const all = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard, roles: ['owner', 'manager', 'accountant'], page: <Overview /> },
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard, roles: ['owner', 'manager', 'accountant'], page: <Overview user={user} /> },
     { id: 'beds', label: 'Rooms & beds', icon: BedDouble, roles: ['owner', 'manager', 'accountant', 'warden', 'receptionist'], page: <Properties role={role} /> },
     { id: 'tenants', label: 'Tenants', icon: Users, roles: ['owner', 'manager', 'accountant', 'warden', 'receptionist'], page: <Tenants role={role} /> },
     { id: 'messages', label: 'Messages', icon: MessageCircle, roles: ['owner', 'manager', 'warden'], page: <StaffChat user={user} /> },

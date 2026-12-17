@@ -26,6 +26,7 @@ app.use('/api/v1/messages', require('./routes/messages'));
 app.use('/api/v1/tenant', require('./routes/tenant'));
 app.use('/api/v1/admin', require('./routes/admin'));
 app.use('/api/v1/dealpost', require('./routes/dealpost'));
+app.use('/api/v1/platform', require('./routes/platform'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 // The Windows installer, once it has been built into downloads/.
