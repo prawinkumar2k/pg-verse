@@ -1,9 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, animate, motion, useReducedMotion } from 'motion/react';
-import { Bell, Building2, CheckCircle2, Languages, LogOut, Settings, X, XCircle } from 'lucide-react';
+import { Bell, Building2, CheckCircle2, LogOut, Settings, X, XCircle } from 'lucide-react';
 import { api } from './api';
 import { onOpen, tabFor } from './open';
-import { otherLang, toggleLang } from './i18n';
 import { AccountSettings } from './pages/Account';
 import { NotificationPrompt } from './components/AppNotifications';
 import { DesktopNotifications } from './components/DesktopNotifications';
@@ -221,7 +220,7 @@ export function Shell({ user, onLogout, tabs, tab, setTab, children }) {
   return (
     <div className="min-h-screen md:flex">
       <aside className="flex flex-col gap-6 p-4 md:sticky md:top-0 md:h-dvh md:w-64 md:shrink-0 md:self-start md:bg-gradient-to-b md:from-slate-900 md:via-slate-900 md:to-emerald-950 md:text-slate-200">
-        <div className="flex items-center justify-between"><Logo /><div className="flex items-center"><button onClick={toggleLang} data-no-i18n className="flex items-center gap-1 rounded-lg p-2 text-[11px] text-slate-600 hover:bg-slate-900/[0.06] md:text-slate-300 md:hover:bg-white/10"><Languages size={16} />{otherLang}</button><Notifications onPick={(t) => latest.current(t)} /></div></div>
+        <div className="flex items-center justify-between"><Logo /><Notifications onPick={(t) => latest.current(t)} /></div>
         <nav className="fixed inset-x-0 bottom-0 z-30 flex gap-1 overflow-x-auto border-t border-slate-200 bg-white px-2 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] [scrollbar-width:none] md:static md:min-h-0 md:flex-1 md:flex-col md:overflow-x-hidden md:overflow-y-auto md:border-0 md:bg-transparent md:p-0">
           {tabs.map(({ id, label, icon: Icon }) => (
             <button key={id} onClick={() => setTab(id)} className={`relative flex min-w-[4.75rem] shrink-0 flex-col items-center gap-1 whitespace-nowrap rounded-xl px-2 py-1.5 text-[10px] transition-colors md:min-w-0 md:flex-row md:gap-3 md:px-3 md:py-2.5 md:text-sm ${tab === id ? 'text-slate-950' : 'text-slate-600 hover:text-slate-900 md:text-slate-300 md:hover:bg-white/[0.07] md:hover:text-white'}`}>

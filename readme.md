@@ -116,10 +116,6 @@ For Gmail, set `GMAIL_USER` (the address) and `GMAIL_APP_PASSWORD` in `server/.e
 
 `npm run check` tells you whether email and Android push are set up correctly, and sends a test email to `GMAIL_USER`.
 
-## Language
-
-The language button (top of the app, and on the login page) switches between English and Tamil. Translations are in `client/src/i18n.js`. The login page, all menus and the whole tenant app are translated; the inside of staff screens is in English.
-
 ## Backups
 
 A backup is taken automatically once a day and the last 14 are kept: by the app itself in development (`backups/auto-*`, while it is running), and by the `backup` service in Docker (`deploy/backup.sh`). These are on the same machine as the data, so copy them somewhere else too.
