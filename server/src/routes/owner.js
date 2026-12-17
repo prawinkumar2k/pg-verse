@@ -99,7 +99,9 @@ router.get('/tenants', readers, async (req, res) => {
     },
   });
   const held = await db.depositEntry.groupBy({ by: ['tenantId', 'type'], where: { tenantId: { in: rows.map((r) => r.tenantId) } }, _sum: { amount: true } });
+  const docs = await db.tenantDocument.findMany({ where: { tenantId: { in: rows.map((r) => r.tenantId) } }, select: { tenantId: true, kind: true } });
   res.json(rows.map((a) => ({
+    ids: [...new Set(docs.filter((d) => d.tenantId === a.tenantId).map((d) => d.kind))],
     id: a.tenantId, name: a.tenant.user.name, email: a.tenant.user.email, phone: a.tenant.phone,
     propertyId: a.bed.room.propertyId, property: a.bed.room.property.name, room: a.bed.room.number, bed: a.bed.label,
     since: a.startsOn, cycle: a.cycle,

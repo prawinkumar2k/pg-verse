@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
-import { BedDouble, Copy, Download, Home, IndianRupee, Lock, MessageCircle, MessageSquareWarning, Printer, ReceiptText, Send, ShieldCheck, Upload, UserRound, UtensilsCrossed, Wifi } from 'lucide-react';
+import { BedDouble, Copy, Download, Home, IdCard, IndianRupee, Lock, MessageCircle, MessageSquareWarning, Printer, ReceiptText, Send, ShieldCheck, Upload, UserRound, UtensilsCrossed, Wifi } from 'lucide-react';
 import { api, apiBlob } from '../api';
 import { TenantChat } from '../components/Chat';
 import { Badge, Button, Card, CountUp, Field, Loading, Modal, Select, Shell, day, inr, useData, useToast } from '../ui';
@@ -76,13 +76,20 @@ function WifiCard({ wifi }) {
   );
 }
 
-function HomeTab({ data, reload }) {
+function HomeTab({ data, reload, goto }) {
   const [paying, setPaying] = useState(false);
   const waiting = data.proofs.filter((p) => p.status === 'pending');
   return (
     <div className="max-w-3xl space-y-5">
       <h1 className="text-2xl font-semibold">Vanakkam, {data.name} 👋</h1>
       {!data.active && <Card className="!border-amber-300"><p className="text-sm text-amber-800">You have checked out. Your invoices and receipts stay available here.</p></Card>}
+      {data.active && data.documents.length === 0 && (
+        <Card className="flex flex-wrap items-center gap-3 !border-amber-300 !bg-amber-50 !p-4">
+          <IdCard size={22} className="shrink-0 text-amber-700" />
+          <div className="min-w-0 flex-1"><div className="text-sm font-medium text-amber-900">Add your ID proof</div><div className="text-xs text-amber-800">Your PG needs your Aadhaar or another ID. It is stored encrypted.</div></div>
+          <Button onClick={() => goto('profile')}>Upload now</Button>
+        </Card>
+      )}
       <Card className="relative overflow-hidden !border-lime-500/40 !p-7">
         <div className="aurora pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-lime-400/20 blur-3xl" />
         <div className="relative">
@@ -379,7 +386,7 @@ export default function Tenant({ user, onLogout }) {
   let body = <Loading error={error} />;
   if (data) {
     const p = { data, reload };
-    body = { home: <HomeTab {...p} />, payments: <Payments {...p} />, messages: <TenantChat user={user} active={data.active} />, help: <Help {...p} />, food: <Food {...p} />, profile: <Profile {...p} /> }[tab];
+    body = { home: <HomeTab {...p} goto={go} />, payments: <Payments {...p} />, messages: <TenantChat user={user} active={data.active} />, help: <Help {...p} />, food: <Food {...p} />, profile: <Profile {...p} /> }[tab];
   }
   return <Shell {...{ user, onLogout, tabs, tab }} setTab={go}>{body}</Shell>;
 }

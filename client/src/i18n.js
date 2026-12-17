@@ -55,6 +55,7 @@ const ta = {
   'Optional. They will see your dues and the notice board, nothing else. You can remove them any time.': 'விருப்பம். அவர்கள் உங்கள் நிலுவையும் அறிவிப்புப் பலகையும் மட்டும் பார்ப்பார்கள். எப்போது வேண்டுமானாலும் நீக்கலாம்.',
   'Their name': 'அவர் பெயர்', 'Their email': 'அவர் மின்னஞ்சல்', 'Temporary password for them (8+ characters)': 'அவருக்கு தற்காலிக கடவுச்சொல் (8+ எழுத்துகள்)', 'Give access': 'அனுமதி கொடு',
   'Guardian login created': 'பாதுகாவலர் login உருவாக்கப்பட்டது', 'Guardian access removed': 'பாதுகாவலர் அனுமதி நீக்கப்பட்டது', 'Documents are available while you are staying at the PG.': 'PG-யில் தங்கியிருக்கும்போது ஆவணங்கள் கிடைக்கும்.',
+  'Add your ID proof': 'உங்கள் அடையாள சான்றை சேர்க்கவும்', 'Your PG needs your Aadhaar or another ID. It is stored encrypted.': 'உங்கள் PG-க்கு ஆதார் அல்லது வேறு அடையாள சான்று தேவை. இது encrypt செய்து சேமிக்கப்படும்.', 'Upload now': 'இப்போது பதிவேற்று', 'Upload your ID proof': 'உங்கள் அடையாள சான்றை பதிவேற்றுங்கள்',
   // Messages
   'Your PG owner and warden can both see and reply here.': 'உங்கள் PG உரிமையாளரும் வார்டனும் இங்கே பார்த்து பதில் சொல்வார்கள்.', 'No messages yet. Say vanakkam 👋': 'இன்னும் செய்தி இல்லை. வணக்கம் சொல்லுங்கள் 👋',
   'Type a message…': 'செய்தி எழுதுங்கள்…', 'Conversations appear here once you have tenants.': 'தங்குபவர்கள் வந்ததும் உரையாடல்கள் இங்கே தெரியும்.', 'Start a conversation': 'பேச ஆரம்பியுங்கள்',

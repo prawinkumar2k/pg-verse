@@ -703,6 +703,26 @@ describe('outgoing email', () => {
   });
 });
 
+describe('ID proofs from the PG side', () => {
+  test('the owner sees who has no ID, reminds them, and adds one for them', async () => {
+    const free = await db.bed.findFirst({ where: { allocations: { none: { endedAt: null } }, bookings: { none: {} } } });
+    const c = await checkin(free.id, 'idtest');
+    expect(c.status).toBe(201);
+    const list = (await get('a', '/owner/tenants')).body;
+    const target = list.find((t) => t.email === 'tidtest@t.co');
+    expect(target.ids).toEqual([]);
+    const r = await post('a', '/ops/documents/remind', {});
+    expect(r.status).toBe(200);
+    expect(r.body.reminded).toBeGreaterThan(0);
+    expect(await db.notification.count({ where: { title: 'Upload your ID proof' } })).toBeGreaterThan(0);
+    const up = (consent) => api().post('/api/v1/ops/tenants/' + target.id + '/documents').set(as('a')).field('kind', 'Aadhaar').field('consent', consent).attach('file', png, 'id.png');
+    expect((await up('no')).status).toBe(400);
+    expect((await up('yes')).status).toBe(201);
+    expect((await get('a', '/owner/tenants')).body.find((t) => t.id === target.id).ids).toEqual(['Aadhaar']);
+    expect((await api().post('/api/v1/ops/tenants/' + target.id + '/documents').set(as('b')).field('kind', 'Aadhaar').field('consent', 'yes').attach('file', png, 'id.png')).status).toBe(404);
+  });
+});
+
 describe('only five logins', () => {
   const { hash } = require('@node-rs/argon2');
   const login = (role) => api().post('/api/v1/auth/login').send({ email: role + '@five.co', password: 'password123' });

@@ -10,6 +10,7 @@ const routes = [
   [/^New enquiry$/, ['enquiries']],
   [/^Maintenance due/, ['operations']],
   [/^(Subscription renewal|Support replied)/, ['support']],
+  [/^Upload your ID proof$/, ['profile']],
   [/^New PG owner waiting/, ['owners']],
   [/^New support ticket$/, ['tickets']],
 ];

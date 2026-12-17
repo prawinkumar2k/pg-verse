@@ -1,7 +1,7 @@
 // Staff portal. The tabs depend on the role; the server enforces the same rules.
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { BarChart3, BedDouble, Building2, Clock, FileCheck2, IndianRupee, Inbox, LayoutDashboard, LifeBuoy, MessageCircle, MessageSquareWarning, Pencil, Plus, ReceiptText, Settings2, ShieldCheck, Users, Wallet, Wrench, ClipboardList } from 'lucide-react';
+import { BarChart3, BedDouble, BellRing, IdCard, Upload, Building2, Clock, FileCheck2, IndianRupee, Inbox, LayoutDashboard, LifeBuoy, MessageCircle, MessageSquareWarning, Pencil, Plus, ReceiptText, Settings2, ShieldCheck, Users, Wallet, Wrench, ClipboardList } from 'lucide-react';
 import { api, apiBlob } from '../api';
 import { StaffChat } from '../components/Chat';
 import { Badge, Button, Card, Field, Loading, Modal, Select, Shell, Stat, day, inr, useData, useToast } from '../ui';
@@ -251,10 +251,25 @@ function Properties({ role }) {
   );
 }
 
-function Documents({ tenant, role }) {
+function Documents({ tenant, role, changed }) {
   const { data, error, reload } = useData(`/ops/tenants/${tenant.id}/documents`);
   const toast = useToast();
+  const [form, setForm] = useState({ kind: 'Aadhaar', file: null, consent: false });
+  const [busy, setBusy] = useState(false);
   if (!data) return <Loading error={error} />;
+  async function add(e) {
+    e.preventDefault();
+    if (!form.file) return toast('Choose the document photo or PDF', false);
+    const body = new FormData();
+    body.append('kind', form.kind); body.append('consent', form.consent ? 'yes' : 'no'); body.append('file', form.file);
+    setBusy(true);
+    try { await api(`/ops/tenants/${tenant.id}/documents`, { body }); toast('ID proof added'); setForm({ kind: 'Aadhaar', file: null, consent: false }); reload(); changed(); }
+    catch (err) { toast(err.message, false); }
+    setBusy(false);
+  }
+  async function remind() {
+    try { await api('/ops/documents/remind', { body: { tenantId: tenant.id } }); toast(`Reminder sent to ${tenant.name}`); } catch (err) { toast(err.message, false); }
+  }
   async function open(d) {
     try {
       const url = URL.createObjectURL(await apiBlob(`/ops/documents/${d.id}/file`));
@@ -268,7 +283,12 @@ function Documents({ tenant, role }) {
   }
   return (
     <div className="space-y-2">
-      {data.length === 0 && <p className="text-sm text-slate-500">{tenant.name} has not uploaded any ID proof yet.</p>}
+      {data.length === 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+          <span>{tenant.name} has not given any ID proof yet.</span>
+          <Button variant="ghost" className="!px-3 !py-1.5 !text-xs" onClick={remind}><BellRing size={14} />Remind</Button>
+        </div>
+      )}
       {data.map((d) => (
         <div key={d.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-sm">
           <span>{d.kind} <span className="text-xs text-slate-500">· {day(d.createdAt)}</span></span>
@@ -278,6 +298,19 @@ function Documents({ tenant, role }) {
           </span>
         </div>
       ))}
+      <form onSubmit={add} className="space-y-3 border-t border-slate-100 pt-4">
+        <div className="text-xs font-medium text-slate-700">Tenant gave the document in person? Add it here</div>
+        <Select label="Document" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })} options={['Aadhaar', 'PAN', 'Passport', 'Driving licence', 'College or company ID']} />
+        <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-slate-300 p-3 text-sm text-slate-600 transition hover:border-lime-600">
+          <Upload size={18} className="text-lime-700" /><span className="min-w-0 truncate">{form.file ? form.file.name : 'Choose photo or PDF (max 5 MB)'}</span>
+          <input type="file" accept=".png,.jpg,.jpeg,.pdf" className="hidden" onChange={(e) => setForm({ ...form, file: e.target.files[0] || null })} />
+        </label>
+        <label className="flex items-start gap-2 text-xs text-slate-600">
+          <input type="checkbox" className="mt-0.5 accent-lime-600" checked={form.consent} onChange={(e) => setForm({ ...form, consent: e.target.checked })} />
+          {tenant.name} has agreed to this PG storing this document to verify their identity. It is encrypted, and every view is recorded.
+        </label>
+        <Button className="w-full" disabled={busy}>{busy ? 'Saving…' : 'Add ID proof'}</Button>
+      </form>
     </div>
   );
 }
@@ -288,8 +321,15 @@ function Tenants({ role }) {
   const toast = useToast();
   const [modal, setModal] = useState(null);
   const [form, setForm] = useState({});
+  const [onlyMissing, setOnlyMissing] = useState(false);
   if (!data) return <Loading error={error} />;
   const bind = (k) => ({ value: form[k] ?? '', onChange: (e) => setForm({ ...form, [k]: e.target.value }) });
+  const missing = data.filter((x) => !x.ids.length);
+  const shown = onlyMissing ? missing : data;
+  const canKyc = can(role, 'owner', 'manager', 'warden', 'receptionist');
+  async function remindAll() {
+    try { const r = await api('/ops/documents/remind', { body: {} }); toast(r.reminded ? `Reminder sent to ${r.reminded} tenant${r.reminded === 1 ? '' : 's'}` : 'Everyone has given an ID proof'); } catch (err) { toast(err.message, false); }
+  }
   const open = (kind, t, initial = {}) => { setForm(initial); setModal({ kind, t }); };
   const close = () => { setModal(null); setForm({}); };
   const t = modal?.t;
@@ -311,9 +351,22 @@ function Tenants({ role }) {
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold">Tenants</h1>
+      {canKyc && data.length > 0 && (
+        <Card className="flex flex-wrap items-center gap-3 !p-4">
+          <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${missing.length ? 'bg-amber-100 text-amber-700' : 'bg-lime-100 text-lime-700'}`}><IdCard size={20} /></div>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-medium">ID proofs: {data.length - missing.length} of {data.length} tenants have given one</div>
+            <div className="text-xs text-slate-600">{missing.length ? `${missing.length} still missing, such as Aadhaar. Remind them or add it yourself.` : 'Everyone is covered.'}</div>
+          </div>
+          {missing.length > 0 && <>
+            <Button variant="ghost" onClick={() => setOnlyMissing(!onlyMissing)}>{onlyMissing ? 'Show everyone' : 'Show missing only'}</Button>
+            <Button onClick={remindAll}><BellRing size={16} />Remind {missing.length}</Button>
+          </>}
+        </Card>
+      )}
       {data.length === 0 && <Card><p className="text-sm text-slate-600">No tenants yet. Pick an empty bed in Rooms & beds to check someone in.</p></Card>}
       <div className="grid gap-3 xl:grid-cols-2">
-        {data.map((x, i) => (
+        {shown.map((x, i) => (
           <Card key={x.id} delay={Math.min(i * 0.04, 0.4)} className="!p-4">
             <div className="flex items-center gap-4">
               <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-gradient-to-br from-lime-300 to-emerald-500 font-semibold text-slate-950">{x.name[0]}</div>
@@ -321,6 +374,9 @@ function Tenants({ role }) {
                 <div className="font-medium">{x.name}</div>
                 <div className="text-xs text-slate-600">{x.property} · {x.room}{x.bed} · {x.phone} · since {day(x.since)}{x.cycle !== 'monthly' && ` · ${x.cycle} stay`}</div>
                 <div className="truncate text-xs text-slate-500">{x.email}</div>
+                {canKyc && (x.ids.length
+                  ? <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-lime-400/15 px-2 py-0.5 text-[11px] font-medium text-lime-700"><IdCard size={12} />{x.ids.join(', ')}</span>
+                  : <button onClick={() => open('documents', x)} className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-[11px] font-medium text-amber-700"><IdCard size={12} />ID proof missing</button>)}
               </div>
               {x.due !== undefined && (
                 <div className="text-right">
@@ -369,7 +425,7 @@ function Tenants({ role }) {
         )}
       </Modal>
       <Modal open={modal?.kind === 'documents'} onClose={close} title={`ID proofs · ${t?.name}`}>
-        {modal?.kind === 'documents' && <Documents tenant={t} role={role} />}
+        {modal?.kind === 'documents' && <Documents tenant={t} role={role} changed={reload} />}
       </Modal>
       <Modal open={modal?.kind === 'transfer'} onClose={close} title={`Change bed · ${t?.name}`}>
         {modal?.kind === 'transfer' && (freeBeds.length ? (

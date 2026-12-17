@@ -198,6 +198,38 @@ router.get('/documents/:id/file', kyc, async (req, res) => {
   await audit(db, req.user, 'document.viewed', `#${d.id} · ${d.kind}`);
   await files.send(res, d);
 });
+// Which tenants still have no ID proof, for the owner's reminder list.
+const openStays = (u, tenantId) => ({ organizationId: u.organizationId, endedAt: null, ...(tenantId && { tenantId }), bed: { room: { property: propWhere(u) } } });
+
+// Staff add an ID proof the tenant handed over in person. The tenant's consent is confirmed by the staff member and recorded.
+router.post('/tenants/:id/documents', kyc, files.upload.single('file'), async (req, res) => {
+  const b = z.object({
+    kind: z.enum(['Aadhaar', 'PAN', 'Passport', 'Driving licence', 'College or company ID']),
+    consent: z.literal('yes', { error: 'Confirm that the tenant agreed to this document being stored' }),
+  }).parse(req.body);
+  const a = await db.allocation.findFirst({ where: openStays(req.user, id(req.params.id)), include: { bed: { include: { room: true } } } });
+  if (!a) throw new ApiError(404, 'Active tenant not found');
+  const saved = await files.save(req.file, 'Attach the document');
+  await db.$transaction([
+    db.tenantDocument.create({ data: { ...saved, kind: b.kind, organizationId: req.user.organizationId, propertyId: a.bed.room.propertyId, tenantId: a.tenantId } }),
+    db.tenant.update({ where: { id: a.tenantId }, data: { consentAt: new Date() } }),
+  ]);
+  await audit(db, req.user, 'document.added_by_staff', `${b.kind} · tenant #${a.tenantId}`);
+  res.status(201).json({ ok: true });
+});
+
+// Ask one tenant, or everyone who has not uploaded an ID proof yet, to upload it.
+router.post('/documents/remind', kyc, async (req, res) => {
+  const { tenantId } = z.object({ tenantId: z.number().int().optional() }).parse(req.body);
+  const stays = await db.allocation.findMany({ where: openStays(req.user, tenantId), select: { tenantId: true, tenant: { select: { userId: true } } } });
+  const have = new Set((await db.tenantDocument.findMany({ where: { tenantId: { in: stays.map((s) => s.tenantId) } }, select: { tenantId: true }, distinct: ['tenantId'] })).map((d) => d.tenantId));
+  const todo = stays.filter((s) => !have.has(s.tenantId));
+  if (tenantId && !stays.length) throw new ApiError(404, 'Active tenant not found');
+  if (todo.length) await notifyUsers({ id: { in: todo.map((s) => s.tenant.userId) } }, 'Upload your ID proof', 'Your PG needs your Aadhaar or another ID proof. Open My documents to upload it.');
+  await audit(db, req.user, 'document.reminder', `${todo.length} tenant(s)`);
+  res.json({ reminded: todo.length });
+});
+
 router.delete('/documents/:id', allow(...M), async (req, res) => {
   const d = await db.tenantDocument.findFirst({ where: { id: id(req.params.id), ...scoped(req.user) } });
   if (!d) throw new ApiError(404, 'Document not found');
