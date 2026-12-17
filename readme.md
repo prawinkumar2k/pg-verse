@@ -59,7 +59,7 @@ Migrations `0002_money_guards` and `0004_booking_guard` contain hand-written SQL
 - Rent invoices (automatic, first month pro-rated), late fees, electricity split, other charges, credit notes
 - UPI QR + screenshot + UTR, cash and bank payments, approval, receipts, deposits, refunds
 - WiFi password shown to a tenant who has paid rent and has no rent bill past its due date
-- Messages between a tenant and their owner / manager / warden
+- Messages between a tenant and their PG owner / warden
 - Complaints with photos, tenant requests, notice board, notifications
 - Food menu and meal skips, laundry, inventory, maintenance, utilities, visitors, attendance, payroll, expenses
 - Monthly reports with Excel export
@@ -68,7 +68,8 @@ Migrations `0002_money_guards` and `0004_booking_guard` contain hand-written SQL
 - Push notifications to phones and desktops (rent due, payment approved, messages, complaints, booking requests), plus a Remind button in the dues list
 - Installable from the website at `/download` on Android, iPhone, Windows and Mac; phone layout with a bottom tab bar
 - Draft privacy policy and terms at `/privacy` and `/terms`
-- ID proof upload with consent, agreement PDF
+- ID proofs: tenants upload Aadhaar and others with consent; owners and wardens see who is missing, send reminders, and add one on a tenant's behalf. Agreement PDF
+- Super Admin and Admin add PGs (owner login, rooms and beds), add branches, set plan and fee, and send a notice to all owners
 - 5 logins, per-property warden access, two-step login with recovery codes, password reset (by email, or by the owner for staff and tenants and by the platform admin for owners), encrypted uploads, audit log
 - Owner subscriptions (read-only when lapsed), Deal Post billing and monthly statement, support tickets
 
