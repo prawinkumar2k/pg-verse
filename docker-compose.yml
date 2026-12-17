@@ -37,7 +37,7 @@ services:
       FCM_SERVICE_ACCOUNT: ${FCM_SERVICE_ACCOUNT:-}
       PORT: 4000
     ports:
-      - "127.0.0.1:4000:4000"
+      - "127.0.0.1:${HOST_PORT:-4000}:4000"
     volumes:
       - uploads:/app/server/uploads
       - ./downloads:/app/downloads:ro
