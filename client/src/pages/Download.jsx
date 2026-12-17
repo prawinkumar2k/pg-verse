@@ -12,16 +12,20 @@ const guides = [
 
 export default function Download() {
   const ready = useSyncExternalStore(onInstallChange, canInstall);
-  const [file, setFile] = useState(null);
+  const [files, setFiles] = useState([]);
+  const android = /Android/i.test(navigator.userAgent);
   useEffect(() => {
-    if (isInstalled()) return;
-    const f = /Windows/i.test(navigator.userAgent) ? { href: '/downloads/PGVERSE-Setup.exe', label: 'Download for Windows (.exe)', Icon: Monitor }
-      : /Android/i.test(navigator.userAgent) ? { href: '/downloads/PGVERSE.apk', label: 'Download for Android (.apk)', Icon: Smartphone } : null;
-    if (!f) return;
-    // Shown only if that file has actually been built and put on the server.
-    fetch(f.href, { method: 'HEAD' })
-      .then((r) => { if (r.ok && !(r.headers.get('content-type') || '').includes('html')) setFile(f); }, () => {});
-  }, []);
+    // Listed only if that file has actually been built and put on the server.
+    const all = [
+      { href: '/downloads/PGVERSE.apk', label: 'Download Android app (.apk)', Icon: Smartphone, android: true },
+      { href: '/downloads/PGVERSE-Setup.exe', label: 'Download Windows app (.exe)', Icon: Monitor },
+    ];
+    Promise.all(all.map((f) => fetch(f.href, { method: 'HEAD' }).then((r) => {
+      if (!r.ok || (r.headers.get('content-type') || '').includes('html')) return null;
+      const n = Number(r.headers.get('content-length')) || 0;
+      return { ...f, size: n ? (n / 1048576).toFixed(n > 1.048576e7 ? 0 : 1) + ' MB' : '' };
+    }, () => null))).then((list) => setFiles(list.filter(Boolean).sort((a, b) => (b.android === android) - (a.android === android))));
+  }, [android]);
   return (
     <div className="mx-auto min-h-screen max-w-5xl p-6">
       <header className="flex items-center justify-between">
@@ -40,10 +44,13 @@ export default function Download() {
           ) : (
             <p className="rounded-2xl bg-lime-300/20 px-5 py-3 text-sm text-lime-800">Follow the steps for your device below. If you already installed it, open it from your home screen.</p>
           )}
-          {file && (
-            <a href={file.href} download className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium transition hover:border-lime-600">
-              <file.Icon size={18} />{file.label}
+          {files.map((f) => (
+            <a key={f.href} href={f.href} download className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium transition hover:border-lime-600">
+              <f.Icon size={18} />{f.label}{f.size && <span className="text-xs font-normal text-slate-500">{f.size}</span>}
             </a>
+          ))}
+          {files.some((f) => f.android) && (
+            <p className="max-w-sm text-xs text-slate-500">Android: after the download, open the file. If asked, allow "Install unknown apps" for your browser, then tap Install.</p>
           )}
           <p className="flex items-center gap-2 text-xs text-slate-500"><Bell size={14} />Rent reminders, payment approvals and messages arrive as notifications</p>
         </div>
